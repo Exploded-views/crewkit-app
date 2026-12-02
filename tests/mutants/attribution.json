@@ -1,0 +1,73 @@
+{
+  "target": "server/ckapp/attribution.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests"
+  ],
+  "mutants": [
+    {
+      "name": "walled clients never win",
+      "old": "    hits = sorted(c for c in mapped if c in walled)",
+      "new": "    hits = []"
+    },
+    {
+      "name": "only non-walled clients win",
+      "old": "    hits = sorted(c for c in mapped if c in walled)",
+      "new": "    hits = sorted(c for c in mapped if c not in walled)"
+    },
+    {
+      "name": "largest walled client wins",
+      "old": "        return hits[0]",
+      "new": "        return hits[-1]"
+    },
+    {
+      "name": "via token ignored",
+      "old": "(line.scope, line.to, line.by, line.via)",
+      "new": "(line.scope, line.to, line.by)"
+    },
+    {
+      "name": "to token ignored",
+      "old": "(line.scope, line.to, line.by, line.via)",
+      "new": "(line.scope, line.by, line.via)"
+    },
+    {
+      "name": "scope token ignored",
+      "old": "(line.scope, line.to, line.by, line.via)",
+      "new": "(line.to, line.by, line.via)"
+    },
+    {
+      "name": "by token ignored",
+      "old": "(line.scope, line.to, line.by, line.via):",
+      "new": "(line.scope, line.to, line.via):  # x"
+    },
+    {
+      "name": "no match is attributed to ev",
+      "old": "UNATTRIBUTED = \"unattributed\"",
+      "new": "UNATTRIBUTED = \"ev\"  # x"
+    },
+    {
+      "name": "lane name used instead of the lane map client",
+      "old": "            mapped.append(lane_map[value])",
+      "new": "            mapped.append(value)  # xxx"
+    },
+    {
+      "name": "unmapped token raises",
+      "old": "        if value is not None and value in lane_map:",
+      "new": "        if value is not None:"
+    },
+    {
+      "name": "walled branch taken without a walled hit",
+      "old": "    if hits:",
+      "new": "    if mapped:"
+    },
+    {
+      "name": "mapped non-walled client dropped",
+      "old": "    if mapped:",
+      "new": "    if False:"
+    }
+  ]
+}

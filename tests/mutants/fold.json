@@ -1,0 +1,193 @@
+{
+  "target": "server/ckapp/fold.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests"
+  ],
+  "mutants": [
+    {
+      "name": "lowest rev wins",
+      "old": "        if current is None or line.rev > current[1].rev:",
+      "new": "        if current is None or line.rev < current[1].rev:  # x"
+    },
+    {
+      "name": "every line counts whatever its by",
+      "old": "    return line.by is None or line.by == owner or line.by == OWNER or line.via == owner",
+      "new": "    return True"
+    },
+    {
+      "name": "relayed lines (via) ignored",
+      "old": "line.by == OWNER or line.via == owner",
+      "new": "line.by == OWNER"
+    },
+    {
+      "name": "answer closes without by=owner",
+      "old": "            if line.by != OWNER or line.re is None or line.inverted:",
+      "new": "            if line.re is None:"
+    },
+    {
+      "name": "answer closes a stale rev",
+      "old": "            if line.re != f\"{target}@{item_line.rev}\":",
+      "new": "            if False:"
+    },
+    {
+      "name": "revoke and done close a stale rev",
+      "old": "        elif line.rev != item_line.rev:",
+      "new": "        elif False:  # x"
+    },
+    {
+      "name": "needs=none does not close",
+      "old": "        if by is None and line.needs != \"owner\":",
+      "new": "        if False:"
+    },
+    {
+      "name": "owner close sourced from github",
+      "old": "closed_by_source=\"outbox\" if closed_now else None,",
+      "new": "closed_by_source=\"github\" if closed_now else None,  # xx"
+    },
+    {
+      "name": "waiting_since takes the later time",
+      "old": "    return min(opened, lead)",
+      "new": "    return max(opened, lead)  # xxx"
+    },
+    {
+      "name": "scope repo#N no longer merges",
+      "old": "        hits = _candidates(prs, int(scope.group(2)), repo)",
+      "new": "        hits = []"
+    },
+    {
+      "name": "merge closes as done",
+      "old": "            closed_by=\"merged\" if merged else None,",
+      "new": "            closed_by=\"done\" if merged else None,"
+    },
+    {
+      "name": "every open pull request is a review",
+      "old": "        review = OWNER_LOGIN in (pr.get(\"review_requested\") or [])",
+      "new": "        review = True"
+    },
+    {
+      "name": "LAND ASK in the body ignored",
+      "old": "        land = _LAND_ASK in title or _LAND_ASK in body or cited",
+      "new": "        land = _LAND_ASK in title or cited  # x"
+    },
+    {
+      "name": "owner answer from another outbox no longer closes",
+      "old": "        item_owner, item_line = chosen[target]\n",
+      "new": "        item_owner, item_line = chosen[target]\n        if owner != item_owner and how == \"owner\":\n            continue\n"
+    },
+    {
+      "name": "done from the to in another outbox no longer closes",
+      "old": "        item_owner, item_line = chosen[target]\n",
+      "new": "        item_owner, item_line = chosen[target]\n        if owner != item_owner and how == \"done\":\n            continue\n"
+    },
+    {
+      "name": "revoke from anyone closes",
+      "old": "        if how == \"revoke\" and owner != item_owner:",
+      "new": "        if False:"
+    },
+    {
+      "name": "done from anyone closes",
+      "old": "        if how == \"done\" and owner != item_line.to:",
+      "new": "        if False:"
+    },
+    {
+      "name": "done sender taken from by=, not the outbox",
+      "old": "        if how == \"done\" and owner != item_line.to:",
+      "new": "        if how == \"done\" and (line.by if line.by is not None else owner) != item_line.to:"
+    },
+    {
+      "name": "prefix check removed: any outbox opens, supersedes or hijacks",
+      "old": "if not _counts(owner, line) or bound_to(line.id) != owner:",
+      "new": "if not _counts(owner, line):"
+    },
+    {
+      "name": "order-dependent binding: first outbox to name an id owns it",
+      "old": "bound_to(line.id) != owner:",
+      "new": "bound_to.__dict__.setdefault(line.id, owner) != owner:"
+    },
+    {
+      "name": "ownership compared to the line sender, not the outbox",
+      "old": "bound_to(line.id) != owner:",
+      "new": "bound_to(line.id) != (line.by if line.by is not None else owner):"
+    },
+    {
+      "name": "ambiguous prefix does not fail closed",
+      "old": "    return {p: (next(iter(o)) if len(o) == 1 else None) for p, o in seen.items()}",
+      "new": "    return {p: min(o) for p, o in seen.items()}"
+    },
+    {
+      "name": "outbox-owner token dropped from attribution",
+      "old": "    own = attribute(dataclasses.replace(line, scope=None, to=None, by=owner, via=None), lane_map, walled)",
+      "new": "    own = UNATTRIBUTED"
+    },
+    {
+      "name": "outbox-owner token used only when by is missing",
+      "old": "found = [c for c in (got, own) if c != UNATTRIBUTED]",
+      "new": "found = [c for c in ((got, own) if line.by is None else (got,)) if c != UNATTRIBUTED]"
+    },
+    {
+      "name": "owner_relays check removed from owner close",
+      "old": "        if how == \"owner\" and owner not in (item_owner, item_line.to) and owner not in relays:",
+      "new": "        if how == \"owner\" and owner not in (item_owner, item_line.to):"
+    },
+    {
+      "name": "owner close from any outbox",
+      "old": "        if how == \"owner\" and owner not in (item_owner, item_line.to) and owner not in relays:",
+      "new": "        if False:"
+    },
+    {
+      "name": "bound-outbox check removed from owner close",
+      "old": "        if how == \"owner\" and owner not in (item_owner, item_line.to) and owner not in relays:",
+      "new": "        if how == \"owner\" and owner != item_line.to and owner not in relays:"
+    },
+    {
+      "name": "item to check removed from owner close",
+      "old": "        if how == \"owner\" and owner not in (item_owner, item_line.to) and owner not in relays:",
+      "new": "        if how == \"owner\" and owner != item_owner and owner not in relays:"
+    },
+    {
+      "name": "precedence swapped: owner beats revoke",
+      "old": "rank = {\"revoke\": 0, \"owner\": 1, \"done\": 2}",
+      "new": "rank = {\"revoke\": 1, \"owner\": 0, \"done\": 2}"
+    },
+    {
+      "name": "precedence swapped: done beats owner",
+      "old": "rank = {\"revoke\": 0, \"owner\": 1, \"done\": 2}",
+      "new": "rank = {\"revoke\": 0, \"owner\": 2, \"done\": 1}"
+    },
+    {
+      "name": "first-seen closer wins",
+      "old": "        key = (rank[how], line.rev, owner, idx)",
+      "new": "        key = (0, 0, \"\", 0)"
+    },
+    {
+      "name": "last-seen closer wins",
+      "old": "        if target not in best or key < best[target][0]:",
+      "new": "        if True:"
+    },
+    {
+      "name": "reserved outbox check removed from closers",
+      "old": "if owner == RESERVED_OUTBOX or not _counts(owner, line):\n",
+      "new": "if not _counts(owner, line):\n"
+    },
+    {
+      "name": "reserved outbox may close with done",
+      "old": "if owner == RESERVED_OUTBOX or not _counts(owner, line):\n",
+      "new": "if (owner == RESERVED_OUTBOX and line.kind != \"done\") or not _counts(owner, line):\n"
+    },
+    {
+      "name": "reserved outbox may close with owner answer",
+      "old": "if owner == RESERVED_OUTBOX or not _counts(owner, line):\n",
+      "new": "if (owner == RESERVED_OUTBOX and line.kind not in (\"answer\", \"ruling\")) or not _counts(owner, line):\n"
+    },
+    {
+      "name": "reserved outbox kept among prefix holders",
+      "old": "    prefixes = {o: p for o, p in prefixes.items() if o != RESERVED_OUTBOX}",
+      "new": "    prefixes = dict(prefixes)"
+    }
+  ]
+}

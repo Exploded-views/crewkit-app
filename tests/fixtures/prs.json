@@ -1,0 +1,66 @@
+[
+  {
+    "repo": "example-org/crewkit-app",
+    "body": "",
+    "merged_at": null,
+    "review_requested": [],
+    "number": 11,
+    "title": "LAND ASK: add status route",
+    "state": "open",
+    "created_at": "2026-12-02T06:00:00Z"
+  },
+  {
+    "repo": "example-org/crewkit-app",
+    "body": "Adds retry policy.",
+    "merged_at": null,
+    "review_requested": [],
+    "number": 12,
+    "title": "feat: sync retry policy",
+    "state": "open",
+    "created_at": "2026-12-01T20:00:00Z"
+  },
+  {
+    "repo": "example-org/crewkit-app",
+    "body": "",
+    "merged_at": "2026-12-02T07:30:00Z",
+    "review_requested": [],
+    "number": 13,
+    "title": "feat: export command",
+    "state": "merged",
+    "created_at": "2026-12-01T14:00:00Z"
+  },
+  {
+    "repo": "example-org/crewkit-app",
+    "body": "",
+    "merged_at": null,
+    "review_requested": [
+      "owner"
+    ],
+    "number": 14,
+    "title": "refactor: split fold module",
+    "state": "open",
+    "created_at": "2026-12-02T10:00:00Z"
+  },
+  {
+    "repo": "example-org/crewkit-app",
+    "body": "",
+    "merged_at": null,
+    "review_requested": [
+      "peer-reviewer"
+    ],
+    "number": 15,
+    "title": "docs: tidy readme",
+    "state": "open",
+    "created_at": "2026-12-02T05:00:00Z"
+  },
+  {
+    "repo": "example-org/crewkit-app",
+    "body": "",
+    "merged_at": "2026-12-01T13:00:00Z",
+    "review_requested": [],
+    "number": 17,
+    "title": "chore: bump tooling",
+    "state": "merged",
+    "created_at": "2026-12-01T12:00:00Z"
+  }
+]
