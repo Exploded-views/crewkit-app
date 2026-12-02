@@ -8,12 +8,12 @@
 
 **Tech Stack:** Rust (latest stable, edition 2024, pinned in `rust-toolchain.toml`), Tauri 2 (latest 2.x) with `tauri-plugin-autostart`, tokio, serde/serde_json, `schemars`-generated types from herdr's schema; Svelte 5 + Vite + TypeScript; vitest + @testing-library/svelte; GitHub Actions on free hosted runners (`macos-latest`, `ubuntu-latest`, `windows-latest`). Every dependency, tool and runner image at its newest stable release (at least 2 days old) at scaffold time (owner: "built on current latest for everything we can ... no old versions if possible"), pinned exactly in `Cargo.lock`, `package-lock.json`, `rust-toolchain.toml` and the workflow files. Kept current by Dependabot and an outdated-check in CI (Task 1).
 
-**Spec:** crewkit-dev `docs/superpowers/specs/2026-10-27-crewkit-app-design.md` (private dev repo; read it with this plan). Related: crewkit-dev#69 (uninstall, not in release 1), claude-utils#19 (memsync `--json`), and Issue A (`--json` for status, doctor and dry runs), routed to the crewkit builder as a front-door spec amendment.
+**Spec:** the crewkit-app design spec, kept in a private repository; read it with this plan. Related: an uninstall issue in the private repository (not in release 1), claude-utils#19 (memsync `--json`), and Issue A (`--json` for status, doctor and dry runs), routed to the crewkit builder as a front-door spec amendment.
 
 ## Global Constraints
 
-- Public repo from the first commit: codenames only (`softlanding` = client, `thehalf` = homelab), no hostnames, IPs, ssh targets, person or client names in code, tests, fixtures, screenshots or docs.
-- Before every push: crewkit-dev's `tools/scrub.sh --require-denylist --all`, then `gitleaks detect --redact`, chained in the pre-push hook so either failure blocks the push. Never bypass hooks (`--no-verify`). Every gate in "Quality Bar" is blocking.
+- Public repo from the first commit: codenames only, no hostnames, IPs, ssh targets, person or client names in code, tests, fixtures, screenshots or docs.
+- Before every push: crewkit's `tools/scrub.sh --require-denylist --all`, then `gitleaks detect --redact`, chained in the pre-push hook so either failure blocks the push. Never bypass hooks (`--no-verify`). Every gate in "Quality Bar" is blocking.
 - No secrets in the repo or in CI. CI runs only on free GitHub-hosted runners, builds and tests unsigned artifacts, and has no signing step.
 - A normal windowed app (owner, 2026-10-28: "Yeah normal Mac app please"): Dock icon, standard app menu, a main window with a sidebar (Crews, Doctor, Install & upgrade, Join a node) and a Settings window. The needs-you count is the Dock badge. The menu-bar status item is optional, off by default, and only a dot, a count and a click to open the window.
 - No daemon or helper process of its own. Closing the window keeps the app in the Dock with its webview destroyed; quitting ends everything the app started.
@@ -219,7 +219,7 @@ README.md, LICENSE (MIT)
   - Add `codeql.yml`, `dependabot.yml` (with the 2-day cooldown), `deny.toml`, `clippy.toml`, `lefthook.yml`, `ratchets/` (coverage, mutation and suppression floors), `tools/file-size.sh` and `tools/count-suppressions.sh`.
   - Use no secrets and no signing.
   - Prove each gate bites: one throwaway commit per gate on a probe branch (an `unwrap()`, an `any`, a 501-line file, an untested branch, a surviving mutant, a GPL dependency, an unpinned action, a planted test token) must turn `ci-ok` red. List the probe runs in the PR body, then delete the branch.
-- [ ] **Step 5: Push gate:** lefthook's pre-push (see "Quality Bar"); its last two commands are `"$CREWKIT_DEV/tools/scrub.sh" --require-denylist --all && gitleaks detect --redact --no-banner`. It fails if `CREWKIT_DEV` is unset. The README documents the hooks and the `CREWKIT_DEV` variable.
+- [ ] **Step 5: Push gate:** lefthook's pre-push (see "Quality Bar"); its last two commands are `"$CREWKIT/tools/scrub.sh" --require-denylist --all && gitleaks detect --redact --no-banner`. It fails if `CREWKIT` is unset. The README documents the hooks and the `CREWKIT` variable.
 - [ ] **Step 6: Run the tests.** Expected: PASS locally; CI green on all three runners.
 - [ ] **Step 7: Commit** `feat: scaffold tauri app, ci and push gate`.
 
