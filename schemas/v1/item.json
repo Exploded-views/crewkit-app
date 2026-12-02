@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "crewkit.owner.item/v1",
+  "title": "crewkit.owner.item/v1",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "client": {
+      "type": "string"
+    },
+    "project": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "owner_ask",
+        "gate",
+        "land_ask",
+        "review",
+        "decision",
+        "blocked",
+        "info"
+      ]
+    },
+    "class": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "D",
+        "G",
+        "G+",
+        null
+      ]
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "needs_owner": {
+      "type": "boolean"
+    },
+    "opened_at": {
+      "type": "string"
+    },
+    "waiting_since": {
+      "type": "string"
+    },
+    "due": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "open",
+        "closed"
+      ]
+    },
+    "closed_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "closed_by": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "owner",
+        "default",
+        "revoke",
+        "merged",
+        "superseded",
+        "done",
+        null
+      ]
+    },
+    "closed_by_source": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "outbox",
+        "github",
+        null
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "client",
+    "project",
+    "kind",
+    "class",
+    "title",
+    "url",
+    "sources",
+    "needs_owner",
+    "opened_at",
+    "waiting_since",
+    "due",
+    "state",
+    "closed_at",
+    "closed_by",
+    "closed_by_source"
+  ],
+  "additionalProperties": false
+}

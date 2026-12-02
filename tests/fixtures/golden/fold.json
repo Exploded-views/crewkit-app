@@ -1,0 +1,284 @@
+[
+  {
+    "id": "ob:hx-1",
+    "client": "client-a",
+    "project": "client-a/general",
+    "kind": "owner_ask",
+    "class_": null,
+    "title": "CANARY-client-a-1 approve schema change",
+    "url": null,
+    "sources": [
+      "ob:hx-1"
+    ],
+    "needs_owner": true,
+    "opened_at": "2026-12-01T09:20:00Z",
+    "waiting_since": "2026-12-01T08:45:00Z",
+    "due": "2026-12-01T09:00:00Z",
+    "state": "open",
+    "closed_at": null,
+    "closed_by": null,
+    "closed_by_source": null
+  },
+  {
+    "id": "ob:el-1",
+    "client": "ev",
+    "project": "ev/crewkit-app",
+    "kind": "owner_ask",
+    "class_": null,
+    "title": "choose retry policy for the sync job",
+    "url": null,
+    "sources": [
+      "ob:el-1"
+    ],
+    "needs_owner": true,
+    "opened_at": "2026-12-01T09:00:00Z",
+    "waiting_since": "2026-12-01T09:00:00Z",
+    "due": "2026-12-01T10:15:00Z",
+    "state": "open",
+    "closed_at": null,
+    "closed_by": null,
+    "closed_by_source": null
+  },
+  {
+    "id": "ob:el-2",
+    "client": "ev",
+    "project": "ev/general",
+    "kind": "owner_ask",
+    "class_": null,
+    "title": "no longer needed, defaulting",
+    "url": null,
+    "sources": [
+      "ob:el-2"
+    ],
+    "needs_owner": false,
+    "opened_at": "2026-12-01T10:00:00Z",
+    "waiting_since": "2026-12-01T10:00:00Z",
+    "due": "2026-12-01T11:00:00Z",
+    "state": "closed",
+    "closed_at": "2026-12-02T12:00:00Z",
+    "closed_by": "superseded",
+    "closed_by_source": "outbox"
+  },
+  {
+    "id": "ob:el-3",
+    "client": "ev",
+    "project": "ev/general",
+    "kind": "owner_ask",
+    "class_": null,
+    "title": "rename the export flag",
+    "url": null,
+    "sources": [
+      "ob:el-3"
+    ],
+    "needs_owner": false,
+    "opened_at": "2026-12-01T10:30:00Z",
+    "waiting_since": "2026-12-01T10:30:00Z",
+    "due": "2026-12-01T11:30:00Z",
+    "state": "closed",
+    "closed_at": "2026-12-02T12:00:00Z",
+    "closed_by": "revoke",
+    "closed_by_source": "outbox"
+  },
+  {
+    "id": "ob:hx-2",
+    "client": "client-b",
+    "project": "client-b/general",
+    "kind": "owner_ask",
+    "class_": null,
+    "title": "CANARY-client-b-1 pick vendor",
+    "url": null,
+    "sources": [
+      "ob:hx-2"
+    ],
+    "needs_owner": true,
+    "opened_at": "2026-12-01T12:10:00Z",
+    "waiting_since": "2026-12-01T11:45:00Z",
+    "due": "2026-12-01T12:00:00Z",
+    "state": "open",
+    "closed_at": null,
+    "closed_by": null,
+    "closed_by_source": null
+  },
+  {
+    "id": "ob:el-4",
+    "client": "ev",
+    "project": "ev/general",
+    "kind": "owner_ask",
+    "class_": null,
+    "title": "pick the color scheme",
+    "url": null,
+    "sources": [
+      "ob:el-4"
+    ],
+    "needs_owner": false,
+    "opened_at": "2026-12-01T13:30:00Z",
+    "waiting_since": "2026-12-01T13:30:00Z",
+    "due": "2026-12-01T14:00:00Z",
+    "state": "closed",
+    "closed_at": "2026-12-02T12:00:00Z",
+    "closed_by": "owner",
+    "closed_by_source": "outbox"
+  },
+  {
+    "id": "gh:example-org/crewkit-app#13",
+    "client": "ev",
+    "project": "ev/crewkit-app",
+    "kind": "land_ask",
+    "class_": "G",
+    "title": "feat: export command",
+    "url": "https://github.com/example-org/crewkit-app/pull/13",
+    "sources": [
+      "gh:example-org/crewkit-app#13",
+      "ob:el-8"
+    ],
+    "needs_owner": false,
+    "opened_at": "2026-12-01T14:00:00Z",
+    "waiting_since": "2026-12-01T14:00:00Z",
+    "due": "2026-12-02T08:00:00Z",
+    "state": "closed",
+    "closed_at": "2026-12-02T07:30:00Z",
+    "closed_by": "merged",
+    "closed_by_source": "github"
+  },
+  {
+    "id": "ob:el-6",
+    "client": "ev",
+    "project": "ev/general",
+    "kind": "owner_ask",
+    "class_": null,
+    "title": "rotate the deploy key",
+    "url": null,
+    "sources": [
+      "ob:el-6"
+    ],
+    "needs_owner": false,
+    "opened_at": "2026-12-01T15:00:00Z",
+    "waiting_since": "2026-12-01T15:00:00Z",
+    "due": "2026-12-01T16:00:00Z",
+    "state": "closed",
+    "closed_at": "2026-12-02T12:00:00Z",
+    "closed_by": "done",
+    "closed_by_source": "outbox"
+  },
+  {
+    "id": "gh:example-org/crewkit-app#12",
+    "client": "ev",
+    "project": "ev/crewkit-app",
+    "kind": "land_ask",
+    "class_": "G",
+    "title": "feat: sync retry policy",
+    "url": "https://github.com/example-org/crewkit-app/pull/12",
+    "sources": [
+      "gh:example-org/crewkit-app#12",
+      "ob:el-7"
+    ],
+    "needs_owner": true,
+    "opened_at": "2026-12-01T20:00:00Z",
+    "waiting_since": "2026-12-01T20:00:00Z",
+    "due": "2026-12-02T09:00:00Z",
+    "state": "open",
+    "closed_at": null,
+    "closed_by": null,
+    "closed_by_source": null
+  },
+  {
+    "id": "gh:example-org/crewkit-app#11",
+    "client": "ev",
+    "project": "ev/crewkit-app",
+    "kind": "land_ask",
+    "class_": "G",
+    "title": "LAND ASK: add status route",
+    "url": "https://github.com/example-org/crewkit-app/pull/11",
+    "sources": [
+      "gh:example-org/crewkit-app#11"
+    ],
+    "needs_owner": true,
+    "opened_at": "2026-12-02T06:00:00Z",
+    "waiting_since": "2026-12-02T06:00:00Z",
+    "due": null,
+    "state": "open",
+    "closed_at": null,
+    "closed_by": null,
+    "closed_by_source": null
+  },
+  {
+    "id": "ob:hx-3",
+    "client": "client-a",
+    "project": "client-a/general",
+    "kind": "blocked",
+    "class_": null,
+    "title": "CANARY-client-a-2 waiting on key",
+    "url": null,
+    "sources": [
+      "ob:hx-3"
+    ],
+    "needs_owner": true,
+    "opened_at": "2026-12-02T08:05:00Z",
+    "waiting_since": "2026-12-02T07:45:00Z",
+    "due": "2026-12-02T08:00:00Z",
+    "state": "open",
+    "closed_at": null,
+    "closed_by": null,
+    "closed_by_source": null
+  },
+  {
+    "id": "ob:hx-4",
+    "client": "unattributed",
+    "project": "unattributed/general",
+    "kind": "owner_ask",
+    "class_": null,
+    "title": "unrelated hub question",
+    "url": null,
+    "sources": [
+      "ob:hx-4"
+    ],
+    "needs_owner": true,
+    "opened_at": "2026-12-02T09:40:00Z",
+    "waiting_since": "2026-12-02T09:15:00Z",
+    "due": "2026-12-02T09:30:00Z",
+    "state": "open",
+    "closed_at": null,
+    "closed_by": null,
+    "closed_by_source": null
+  },
+  {
+    "id": "ob:hx-5",
+    "client": "client-b",
+    "project": "client-b/general",
+    "kind": "owner_ask",
+    "class_": null,
+    "title": "CANARY-client-b-2 confirm rollout window",
+    "url": null,
+    "sources": [
+      "ob:hx-5"
+    ],
+    "needs_owner": false,
+    "opened_at": "2026-12-02T10:05:00Z",
+    "waiting_since": "2026-12-02T09:45:00Z",
+    "due": "2026-12-02T10:00:00Z",
+    "state": "closed",
+    "closed_at": "2026-12-02T12:00:00Z",
+    "closed_by": "owner",
+    "closed_by_source": "outbox"
+  },
+  {
+    "id": "gh:example-org/crewkit-app#14",
+    "client": "ev",
+    "project": "ev/crewkit-app",
+    "kind": "review",
+    "class_": null,
+    "title": "refactor: split fold module",
+    "url": "https://github.com/example-org/crewkit-app/pull/14",
+    "sources": [
+      "gh:example-org/crewkit-app#14"
+    ],
+    "needs_owner": true,
+    "opened_at": "2026-12-02T10:00:00Z",
+    "waiting_since": "2026-12-02T10:00:00Z",
+    "due": null,
+    "state": "open",
+    "closed_at": null,
+    "closed_by": null,
+    "closed_by_source": null
+  }
+]
