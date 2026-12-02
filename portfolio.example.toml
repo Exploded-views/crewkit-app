@@ -1,0 +1,18 @@
+# Example portfolio config. Codenames only; the real file is private and never committed.
+
+[clients.ev]
+containment = "open"
+
+[clients.client-a]
+walled = true
+containment = "counts"
+
+[clients.client-b]
+walled = true
+containment = "counts"
+
+[lanes]
+ev-lane-1 = "ev"
+ev-lane-2 = "ev"
+ca-lane-1 = "client-a"
+cb-lane-1 = "client-b"

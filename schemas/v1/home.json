@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "crewkit.owner.home/v1",
+  "title": "crewkit.owner.home/v1",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "enum": [
+        "crewkit.owner.home/v1"
+      ]
+    },
+    "generated_at": {
+      "type": "string"
+    },
+    "needs": {
+      "type": "array",
+      "items": {
+        "$ref": "item.json"
+      }
+    },
+    "counts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "client": {
+            "type": "string"
+          },
+          "open": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "client",
+          "open"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "blocked": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "client": {
+            "type": "string"
+          },
+          "items": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "client",
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "landed_today": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha": {
+            "type": "string"
+          },
+          "landed_at": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "pr_merged",
+              "done_line"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "url",
+          "sha",
+          "landed_at",
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "generated_at",
+    "needs",
+    "counts",
+    "blocked",
+    "landed_today"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "crewkit.owner.feed/v1",
+  "title": "crewkit.owner.feed/v1",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "enum": [
+        "crewkit.owner.feed/v1"
+      ]
+    },
+    "generated_at": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    },
+    "seq": {
+      "type": "integer"
+    },
+    "collected_at": {
+      "type": "string"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "item.json"
+      }
+    },
+    "counts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "client": {
+            "type": "string"
+          },
+          "open": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "client",
+          "open"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "generated_at",
+    "source",
+    "seq",
+    "collected_at",
+    "items",
+    "counts"
+  ],
+  "additionalProperties": false
+}
