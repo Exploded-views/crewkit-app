@@ -1,0 +1,168 @@
+{
+  "target": "server/ckapp/envelope.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests"
+  ],
+  "mutants": [
+    {
+      "name": "id pattern admits uppercase",
+      "old": "ID_PATTERN = r\"^[a-z][a-z0-9-]*-\\d+@\\d+$\"",
+      "new": "ID_PATTERN = r\"^[a-zA-Z][a-z0-9-]*-\\d+@\\d+$\""
+    },
+    {
+      "name": "id token not checked against the pattern",
+      "old": "    if _ID_RE.fullmatch(token) is None:\n        return None\n",
+      "new": "    if not token:\n        return None\n"
+    },
+    {
+      "name": "unknown kind accepted",
+      "old": "    if ref is None or kind not in KINDS:\n        return None\n",
+      "new": "    if ref is None:\n        return None\n"
+    },
+    {
+      "name": "revoke no longer read in the inverted form",
+      "old": "INVERTED_KINDS = KINDS",
+      "new": "INVERTED_KINDS = tuple(k for k in KINDS if k != \"revoke\")"
+    },
+    {
+      "name": "body split at the last bar, not the first",
+      "old": "    bar = text.find(_SEPARATOR)",
+      "new": "    bar = text.rfind(_SEPARATOR)"
+    },
+    {
+      "name": "missing body returned as empty text",
+      "old": "        header, body = text, None",
+      "new": "        header, body = text, \"\""
+    },
+    {
+      "name": "leading space tolerated",
+      "old": "    tokens = header.split(\" \")",
+      "new": "    tokens = header.split()"
+    },
+    {
+      "name": "short shape never flagged",
+      "old": "by=found[\"by\"], short=True, body=body)",
+      "new": "by=found[\"by\"], short=False, body=body)"
+    },
+    {
+      "name": "via not read as a header field",
+      "old": "via=found.get(\"via\"), re=found.get(\"re\"), body=body,",
+      "new": "via=None, re=found.get(\"re\"), body=body,"
+    },
+    {
+      "name": "by not read on a full line",
+      "old": "due=found[\"due\"], by=found[\"by\"], via=",
+      "new": "due=found[\"due\"], by=None, via="
+    },
+    {
+      "name": "carriage return left on the line",
+      "old": "    text = text.rstrip(\"\\r\\n\")",
+      "new": "    text = text.rstrip(\"\\n\")"
+    },
+    {
+      "name": "short lines accepted below three tokens",
+      "old": "    if len(tokens) < 3:\n        return None\n",
+      "new": "    if len(tokens) < 1:\n        return None\n"
+    },
+    {
+      "name": "followup kind dropped",
+      "old": "    \"blocked\", \"nack\", \"revoke\", \"status\", \"followup\",",
+      "new": "    \"blocked\", \"nack\", \"revoke\", \"status\","
+    },
+    {
+      "name": "repeated header key accepted",
+      "old": "        if not eq or key in out or key not in allowed:",
+      "new": "        if not eq or key not in allowed:"
+    },
+    {
+      "name": "unknown header key accepted",
+      "old": "        if not eq or key in out or key not in allowed:\n            return None\n        if allowed[key].fullmatch(value) is None:\n            return None\n",
+      "new": "        if not eq or key in out:\n            return None\n        if key in allowed and allowed[key].fullmatch(value) is None:\n            return None\n"
+    },
+    {
+      "name": "header value shape not checked",
+      "old": "        if allowed[key].fullmatch(value) is None:\n            return None\n",
+      "new": "        if not value:\n            return None\n"
+    },
+    {
+      "name": "full line without to accepted",
+      "old": "_FULL_REQUIRED = (\"to\", \"scope\", \"needs\", \"due\", \"by\")",
+      "new": "_FULL_REQUIRED = (\"scope\", \"needs\", \"due\", \"by\")"
+    },
+    {
+      "name": "full line without scope accepted",
+      "old": "_FULL_REQUIRED = (\"to\", \"scope\", \"needs\", \"due\", \"by\")",
+      "new": "_FULL_REQUIRED = (\"to\", \"needs\", \"due\", \"by\")"
+    },
+    {
+      "name": "full line without needs accepted",
+      "old": "_FULL_REQUIRED = (\"to\", \"scope\", \"needs\", \"due\", \"by\")",
+      "new": "_FULL_REQUIRED = (\"to\", \"scope\", \"due\", \"by\")"
+    },
+    {
+      "name": "full line without due accepted",
+      "old": "_FULL_REQUIRED = (\"to\", \"scope\", \"needs\", \"due\", \"by\")",
+      "new": "_FULL_REQUIRED = (\"to\", \"scope\", \"needs\", \"by\")"
+    },
+    {
+      "name": "full line without by accepted",
+      "old": "_FULL_REQUIRED = (\"to\", \"scope\", \"needs\", \"due\", \"by\")",
+      "new": "_FULL_REQUIRED = (\"to\", \"scope\", \"needs\", \"due\")"
+    },
+    {
+      "name": "non-short kind accepted in the short form",
+      "old": "    if kind not in SHORT_KINDS:\n        return None\n",
+      "new": "    if False:\n        return None\n"
+    },
+    {
+      "name": "short line without by accepted",
+      "old": "    if found is None or \"by\" not in found or (\"step\" in found and kind != \"intent\"):\n        return None\n    return Line(id=ref[0], rev=ref[1], kind=kind, to=found.get(\"to\"), by=found[\"by\"], short=True, body=body)",
+      "new": "    if found is None:\n        return None\n    return Line(id=ref[0], rev=ref[1], kind=kind, to=found.get(\"to\"), by=found.get(\"by\"), short=True, body=body)"
+    },
+    {
+      "name": "short line may not carry to",
+      "old": "_SHORT_KEYS = {\"to\": _TO_RE, \"step\": _STEP_RE, \"by\": _BY_RE}",
+      "new": "_SHORT_KEYS = {\"step\": _STEP_RE, \"by\": _BY_RE}"
+    },
+    {
+      "name": "inverted line without by accepted",
+      "old": "    if found is None or \"by\" not in found:\n        return None\n    return Line(\n        id=ref[0], rev=ref[1], kind=tokens[0], to=found.get(\"to\"), by=found[\"by\"],",
+      "new": "    if found is None:\n        return None\n    return Line(\n        id=ref[0], rev=ref[1], kind=tokens[0], to=found.get(\"to\"), by=found.get(\"by\"),"
+    },
+    {
+      "name": "check text accepted on a full line",
+      "old": "        return None if has_check else _full(ref, kind, rest, body)",
+      "new": "        return _full(ref, kind, rest, body)"
+    },
+    {
+      "name": "by value may hold a bar",
+      "old": "_BY_RE = _rx(r\"(?:\" + _TO + r\"|owner|owner-script)\")",
+      "new": "_BY_RE = _rx(r\"[^ ]+\")"
+    },
+    {
+      "name": "needs value not restricted",
+      "old": "_NEEDS_RE = _rx(r\"(?:owner|none)\")",
+      "new": "_NEEDS_RE = _rx(r\"[a-z]+\")"
+    },
+    {
+      "name": "time value not checked",
+      "old": "_TIME_RE = _rx(_TIME)",
+      "new": "_TIME_RE = _rx(r\"[0-9a-z]+\")"
+    },
+    {
+      "name": "to value admits uppercase",
+      "old": "_TO = r\"(?:[a-z][a-z0-9-]{0,39}|all:",
+      "new": "_TO = r\"(?:[A-Za-z][A-Za-z0-9-]{0,39}|all:"
+    },
+    {
+      "name": "re value not checked",
+      "old": "_REF_RE = _rx(_REF)",
+      "new": "_REF_RE = _rx(r\".+\")"
+    }
+  ]
+}

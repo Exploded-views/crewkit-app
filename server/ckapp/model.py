@@ -1,7 +1,10 @@
 """Item record and containment projection (plan 3.1, Phase 1 subset)."""
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
+
+from .attribution import UNATTRIBUTED
 
 CONTAINMENTS = ("open", "titles", "counts")
 
@@ -41,12 +44,22 @@ def project(item: Item, containment: str) -> dict | None:
     Returns the wire form (a dict whose keys match schemas/v1/item.json, with class_ written
     as "class" and sources as a list), or None when no per-item row may exist.
 
-    * "open": every field; an unattributed item still has title None and url None.
+    * "open": every field; an unattributed item still has title, url and project None.
     * "titles": as open but url is None.
     * "counts": None. Walled items appear only through count_rows.
     Any other containment raises ValueError. The item is never modified.
     """
-    raise NotImplementedError
+    if containment not in CONTAINMENTS:
+        raise ValueError("unknown containment")
+    if containment == "counts":
+        return None
+    row = {f.name.rstrip("_"): getattr(item, f.name) for f in dataclasses.fields(item)}
+    row["sources"] = list(item.sources)
+    if item.client == UNATTRIBUTED:
+        row.update(title=None, url=None, project=None)
+    if containment == "titles":
+        row["url"] = None
+    return row
 
 
 def count_rows(items: list[Item]) -> dict[str, int]:
@@ -55,4 +68,8 @@ def count_rows(items: list[Item]) -> dict[str, int]:
     Closed items and items with needs_owner False are not counted. Clients with a zero count
     are omitted. Values are plain integers; no text from any item is carried.
     """
-    raise NotImplementedError
+    counts: dict[str, int] = {}
+    for item in items:
+        if item.state == "open" and item.needs_owner:
+            counts[item.client] = counts.get(item.client, 0) + 1
+    return dict(sorted(counts.items()))

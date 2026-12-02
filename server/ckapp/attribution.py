@@ -18,4 +18,13 @@ def attribute(line: Line, lane_map: dict[str, str], walled: frozenset[str]) -> s
     when there are several). Otherwise the first mapped client in the order scope, to, by,
     via is returned. No match returns "unattributed".
     """
-    raise NotImplementedError
+    mapped = []
+    for value in (line.scope, line.to, line.by, line.via):
+        if value is not None and value in lane_map:
+            mapped.append(lane_map[value])
+    hits = sorted(c for c in mapped if c in walled)
+    if hits:
+        return hits[0]
+    if mapped:
+        return mapped[0]
+    return UNATTRIBUTED

@@ -1,0 +1,88 @@
+{
+  "target": "server/ckapp/model.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests"
+  ],
+  "mutants": [
+    {
+      "name": "titles containment refused",
+      "old": "CONTAINMENTS = (\"open\", \"titles\", \"counts\")",
+      "new": "CONTAINMENTS = (\"open\", \"counts\")"
+    },
+    {
+      "name": "unknown containment accepted",
+      "old": "    if containment not in CONTAINMENTS:",
+      "new": "    if False:"
+    },
+    {
+      "name": "counts containment gives a row",
+      "old": "    if containment == \"counts\":",
+      "new": "    if containment == \"never\":"
+    },
+    {
+      "name": "sources shared with the item",
+      "old": "    row[\"sources\"] = list(item.sources)",
+      "new": "    row[\"sources\"] = item.sources"
+    },
+    {
+      "name": "unattributed items keep their text",
+      "old": "    if item.client == UNATTRIBUTED:",
+      "new": "    if False:"
+    },
+    {
+      "name": "unattributed title kept",
+      "old": "        row.update(title=None, url=None, project=None)",
+      "new": "        row.update(url=None, project=None)"
+    },
+    {
+      "name": "unattributed url kept",
+      "old": "        row.update(title=None, url=None, project=None)",
+      "new": "        row.update(title=None, project=None)  # x"
+    },
+    {
+      "name": "titles keep the url",
+      "old": "        row[\"url\"] = None",
+      "new": "        pass"
+    },
+    {
+      "name": "titles rule applied to open",
+      "old": "    if containment == \"titles\":",
+      "new": "    if containment == \"open\":"
+    },
+    {
+      "name": "class key keeps its underscore",
+      "old": ".rstrip(\"_\"): getattr(item, f.name) for f in dataclasses.fields(item)}",
+      "new": ".rstrip(\"-\"): getattr(item, f.name) for f in dataclasses.fields(item)}  # x"
+    },
+    {
+      "name": "items not needing the owner counted",
+      "old": "        if item.state == \"open\" and item.needs_owner:",
+      "new": "        if item.state == \"open\":"
+    },
+    {
+      "name": "closed items counted",
+      "old": "        if item.state == \"open\" and item.needs_owner:",
+      "new": "        if item.state == \"open\" or item.needs_owner:  # x"
+    },
+    {
+      "name": "count increments by two",
+      "old": "counts.get(item.client, 0) + 1",
+      "new": "counts.get(item.client, 0) + 2  # xx"
+    },
+    {
+      "name": "unattributed project keeps its repo",
+      "old": "        row.update(title=None, url=None, project=None)",
+      "new": "        row.update(title=None, url=None)"
+    },
+    {
+      "name": "unattributed project kept as given",
+      "old": "        row.update(title=None, url=None, project=None)",
+      "new": "        row.update(title=None, url=None, project=item.project)"
+    }
+  ]
+}
