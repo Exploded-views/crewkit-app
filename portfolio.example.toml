@@ -28,6 +28,16 @@ root = "/path/to/crew"
 # Outboxes whose session relays the owner's own answers.
 owner_relays = ["hub-1"]
 
+# Outbox owner -> the crew dir its outbox lives in. Only <root>/<crew dir>/outbox*/<owner>.md is
+# read for an owner; a same-named file under any other crew dir is ignored and counted. An owner
+# with no entry here reads nothing. Names are codename-like and "owner" is not an owner.
+[outboxes.owners]
+ev-lane-1 = "ev"
+ev-lane-2 = "ev"
+hub-1 = "hub"
+ca-lane-1 = "ca"
+cb-lane-1 = "cb"
+
 # Id prefixes (text before the last "-<n>") each outbox owner may open, revise or revoke.
 [outboxes.prefixes]
 ev-lane-1 = ["el"]

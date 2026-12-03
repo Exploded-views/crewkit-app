@@ -48,6 +48,8 @@ OB_IDS = ("ob:el-101", "ob:el-102", "ob:em-101", "ob:hx-101", "ob:hx-102", "ob:h
           "ob:hx-105", "ob:ca-101", "ob:ca-102")
 # Expected (items in the feed, open count) per client for the fixture tree.
 SHAPE = {"ev": (7, 5), "client-a": (0, 2), "client-b": (0, 1), "unattributed": (1, 1)}
+# Outbox owner -> the crew dir its outbox lives in (portfolio [outboxes.owners]).
+OWNERS = {"ca-lane-1": "ca", "ev-lane-1": "ev", "ev-lane-2": "ev", "hub-1": "hub"}
 OUTBOX_OWNERS = ("ca-lane-1", "ev-lane-1", "ev-lane-2", "hub-1")
 # Non-blank lines per outbox, and how many of them parse (one fixture line is malformed).
 LINE_TOTALS = {"ca-lane-1": 3, "ev-lane-1": 5, "ev-lane-2": 1, "hub-1": 5}
@@ -104,6 +106,7 @@ def portfolio_doc(root, state, gh_token, ingest_token, url: str = INGEST_URL) ->
         "outboxes": {
             "root": str(root),
             "owner_relays": sorted(H.OWNER_RELAYS),
+            "owners": dict(OWNERS),
             "prefixes": {owner: sorted(p) for owner, p in H.PREFIXES.items()},
         },
         "gh": {"owner_login": OWNER_LOGIN, "token_path": str(gh_token)},
@@ -128,8 +131,8 @@ def fixture_prs() -> list[dict]:
 def fold_tree(root, port, first_seen=None, prs=None):
     """Read every outbox under root from offset 0 and fold with the recorded pull requests."""
     lines = []
-    for owner, path in outbox.discover(str(root)):
-        got, _, _ = outbox.read_new(path, None)
+    for owner, path in outbox.scan(str(root), OWNERS)[0]:
+        got, _, _ = outbox.read_new(str(root), os.path.relpath(path, str(root)), None)
         for text in got:
             parsed = envelope.parse(text)
             if parsed is not None:
@@ -140,9 +143,14 @@ def fold_tree(root, port, first_seen=None, prs=None):
 
 
 def cache_name(path, root) -> str:
-    """The lines-cache file name for an outbox file: sha256 of its path relative to root."""
+    """The per-outbox state file name for an outbox file: sha256 of its path relative to root, .json."""
     digest = hashlib.sha256(os.path.relpath(path, str(root)).encode("utf-8")).hexdigest()
-    return digest + ".jsonl"
+    return digest + ".json"
+
+
+def fd_count() -> int:
+    """How many fds this process holds open (listing /dev/fd opens one itself, evenly each time)."""
+    return len(os.listdir("/dev/fd"))
 
 
 def tree_state(root) -> dict:

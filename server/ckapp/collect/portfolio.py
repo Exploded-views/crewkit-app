@@ -6,15 +6,18 @@ The file is TOML (tomllib). Keys:
   false), orgs (list of GitHub orgs, on fold.DEFAULT_CLIENT only).
 * [lanes]: lane name -> client codename.
 * [outboxes]: root (a directory holding <crew>/outbox*/<owner>.md), owner_relays (list of
-  outbox owners that relay the owner's answers), [outboxes.prefixes]: outbox owner -> list of id
-  prefixes (the text before the last "-<n>").
+  outbox owners that relay the owner's answers), [outboxes.owners] (required): outbox owner ->
+  the crew dir its outbox lives in, [outboxes.prefixes]: outbox owner -> list of id prefixes
+  (the text before the last "-<n>").
 * [gh]: owner_login (the owner's GitHub login), token_path (a file holding the token).
 * [ingest]: url, token_path.
 * [state]: dir.
 
 load() refuses (ValueError, message never echoing config values): a walled client whose
 containment is not counts, orgs on a walled client, orgs on any client but fold.DEFAULT_CLIENT
-(so orgs without that client too), an ingest url that is not https (http is allowed only for
+(so orgs without that client too), an owners table that is missing, holds a name that does not
+fully match CODENAME, binds the owner "owner", or binds a crew dir that is not text matching
+CODENAME, an ingest url that is not https (http is allowed only for
 127.0.0.1, ::1 and localhost, matched exactly on the parsed host), a client codename that does not fully match
 CODENAME, a lane naming an unknown client, a missing section or key, or a wrong type. Paths are
 not checked for existence.
@@ -24,7 +27,7 @@ from __future__ import annotations
 import re
 import tomllib
 import urllib.parse
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .. import fold, model
 
@@ -58,6 +61,7 @@ class Portfolio:
     ingest_url: str
     ingest_token_path: str
     state_dir: str
+    owners: dict[str, str] = field(default_factory=dict)
 
     @property
     def walled(self) -> frozenset[str]:
@@ -88,6 +92,7 @@ def load(path: str) -> Portfolio:
         ingest_url=_ingest_url(ingest),
         ingest_token_path=_text(ingest, "token_path"),
         state_dir=_text(_table(doc, "state"), "dir"),
+        owners=_owners(_table(outboxes, "owners")),
     )
 
 
@@ -156,6 +161,15 @@ def _lanes(table: dict, clients: dict[str, Client]) -> dict[str, str]:
     for client in table.values():
         if not isinstance(client, str) or client not in clients:
             raise ValueError("lanes: unknown client")
+    return dict(table)
+
+
+def _owners(table: dict) -> dict[str, str]:
+    for owner, crew in table.items():
+        if CODENAME.fullmatch(owner) is None or owner == fold.RESERVED_OUTBOX:
+            raise ValueError("owners: owner name not allowed")
+        if not isinstance(crew, str) or CODENAME.fullmatch(crew) is None:
+            raise ValueError("owners: crew dir name not allowed")
     return dict(table)
 
 

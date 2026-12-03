@@ -1,7 +1,9 @@
 """Read-only incremental outbox reader. The source tree is never a write target.
 
 A cursor is a plain JSON-able dict {"inode": int, "offset": int}, or None for a first read.
-Symlinks are never followed: a path with a symlink anywhere below the root is not an outbox.
+scan finds the outboxes: an owner's file is read only from the crew dir the portfolio binds it
+to. read_new walks to a file one path component at a time with no link followed, so a link
+swapped in after the scan is refused (UnsafeOutbox) rather than read.
 """
 from __future__ import annotations
 
@@ -13,29 +15,37 @@ import stat
 
 from ..fold import RESERVED_OUTBOX
 
-
-def discover(root: str) -> list[tuple[str, str]]:
-    """Sorted (owner, path) pairs for <root>/*/outbox*/*.md; see scan."""
-    return scan(root)[0]
+DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 
 
-def scan(root: str) -> tuple[list[tuple[str, str]], int]:
-    """Return (outboxes, duplicate_owners): sorted (owner, path) pairs, and how many owners were skipped.
+def discover(root: str, owners: dict[str, str]) -> list[tuple[str, str]]:
+    """Sorted (owner, path) pairs for <root>/<owners[owner]>/outbox*/<owner>.md; see scan."""
+    return scan(root, owners)[0]
 
-    owner is the file stem. Only .md files directly in a directory whose name starts with
-    "outbox", directly under a child of root, are found. A file whose stem is "owner" is
-    skipped, and so is any path with a symlink in it (or whose real path is outside root). An
-    owner found at more than one path is skipped at every path and counted once.
-    Sorted by (owner, path).
+
+def scan(root: str, owners: dict[str, str]) -> tuple[list[tuple[str, str]], int, int]:
+    """Return (outboxes, duplicate_owners, unbound).
+
+    Only <root>/<owners[o]>/outbox*/<o>.md is read, as an absolute path with no symlink in it.
+    The reserved owner file is skipped. Any other .md file that is not an owner's file in its
+    bound crew dir (another crew dir, or an owner with no binding) is ignored and counted in
+    unbound. A stem found twice inside its bound crew dir is skipped at both paths and counted
+    once in duplicate_owners.
     """
     real_root = os.path.realpath(root)
-    pattern = os.path.join(glob.escape(root), "*", "outbox*", "*.md")
-    paths = [path for path in glob.glob(pattern) if _plain(path, root, real_root)]
-    owners = [(os.path.splitext(os.path.basename(path))[0], path) for path in paths]
-    owners = [pair for pair in owners if pair[0] != RESERVED_OUTBOX]
-    seen = collections.Counter(owner for owner, _ in owners)
-    found = sorted(pair for pair in owners if seen[pair[0]] == 1)
-    return found, sum(1 for count in seen.values() if count > 1)
+    seen = collections.defaultdict(list)
+    unbound = 0
+    for path in sorted(glob.glob(os.path.join(glob.escape(root), "*", "outbox*", "*.md"))):
+        owner = os.path.basename(path)[: -len(".md")]
+        if owner == RESERVED_OUTBOX or not _plain(path, root, real_root):
+            continue
+        if owners.get(owner) == os.path.basename(os.path.dirname(os.path.dirname(path))):
+            seen[owner].append(path)
+        else:
+            unbound += 1
+    found = sorted((owner, paths[0]) for owner, paths in seen.items() if len(paths) == 1)
+    return found, len(seen) - len(found), unbound
 
 
 def _plain(path: str, root: str, real_root: str) -> bool:
@@ -44,42 +54,56 @@ def _plain(path: str, root: str, real_root: str) -> bool:
 
 
 class UnsafeOutbox(Exception):
-    """An outbox path that is a link, or not a regular file, at the moment it is opened."""
+    """An outbox path with a link or a non-directory on the way, or a file that is not regular."""
 
 
-def read_new(path: str, cursor: dict | None) -> tuple[list[str], dict, bool]:
-    """Return (lines, new_cursor, reset): the complete lines after the cursor, without their newline.
+def read_new(root: str, relpath: str, cursor: dict | None) -> tuple[list[str], dict, bool]:
+    """Read the complete lines appended to <root>/<relpath> since cursor.
 
-    Opens the file 'rb' only and never writes, renames, truncates or touches it. Seeks to the
-    cursor offset and consumes only complete lines (ending in a newline); a partial last line is
-    left for the next call, so the new offset sits after the last newline read. reset is true when
-    the cursor no longer fits the file (another inode, or the file shrank), judged from the one
-    fstat of the open file; the read then restarts at offset 0 and the caller drops that
-    outbox's cached lines. A cursor of None is not a reset. Each line is decoded as utf-8 with errors="replace"
-    after the whole line is read (a character split across a partial tail is never broken).
-    The new cursor carries the file's current inode and the new offset.
-
-    The open itself refuses a final-component link (O_NOFOLLOW) and anything but a regular file
-    (O_NONBLOCK keeps a FIFO from blocking), raising UnsafeOutbox, so a file swapped for a link
-    after discovery is never read.
+    Returns (lines, new cursor, reset). root is opened as a directory (a link there is
+    followed); each directory on relpath, then the file, is opened relative to its parent with
+    O_NOFOLLOW, so a link or non-directory anywhere below root raises UnsafeOutbox, as does a
+    file that is not regular. Every fd is closed. reset is true when the cursor no longer fits
+    the file (another inode, or it shrank); the file is then read from the start. A partial last
+    line is held back until its newline arrives. Bytes that are not UTF-8 are replaced.
     """
+    *dirs, name = relpath.split(os.sep)
+    fds = []
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    except OSError as err:
-        if err.errno == errno.ELOOP:
-            raise UnsafeOutbox("outbox is a link") from None
-        raise
-    with open(fd, "rb") as handle:
-        info = os.fstat(handle.fileno())
+        fds.append(os.open(root, os.O_RDONLY | os.O_DIRECTORY))
+        for part in dirs:
+            fds.append(_open_below(fds[-1], part, DIR_FLAGS))
+        fds.append(_open_below(fds[-1], name, FILE_FLAGS))
+        info = os.fstat(fds[-1])
         if not stat.S_ISREG(info.st_mode):
             raise UnsafeOutbox("outbox is not a regular file")
         reset = _stale(info, cursor)
         start = 0 if cursor is None or reset else cursor["offset"]
-        handle.seek(start)
-        data = handle.read()
+        os.lseek(fds[-1], start, os.SEEK_SET)
+        data = _read_all(fds[-1])
+    finally:
+        for fd in fds:
+            os.close(fd)
     complete = data[: data.rfind(b"\n") + 1]
-    lines = [raw.decode("utf-8", errors="replace") for raw in complete.split(b"\n")[:-1]]
+    lines = complete.decode("utf-8", errors="replace").split("\n")[:-1]
     return lines, {"inode": info.st_ino, "offset": start + len(complete)}, reset
+
+
+def _open_below(parent_fd: int, name: str, flags: int) -> int:
+    """Open name inside the directory parent_fd without following a link."""
+    try:
+        return os.open(name, flags, dir_fd=parent_fd)
+    except OSError as err:
+        if err.errno in (errno.ELOOP, errno.ENOTDIR):
+            raise UnsafeOutbox("outbox path has a link or a non-directory in it") from None
+        raise
+
+
+def _read_all(fd: int) -> bytes:
+    chunks = []
+    while chunk := os.read(fd, 1 << 16):
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 def _stale(info: os.stat_result, cursor: dict | None) -> bool:

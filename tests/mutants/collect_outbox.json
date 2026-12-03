@@ -28,24 +28,9 @@
       "new": "info.st_size <= cursor[\"offset\"]"
     },
     {
-      "name": "owner stem not skipped",
-      "old": "if pair[0] != RESERVED_OUTBOX",
-      "new": "if True"
-    },
-    {
-      "name": "glob widened to every directory",
-      "old": "\"outbox*\", \"*.md\")",
-      "new": "\"*\", \"*.md\")"
-    },
-    {
       "name": "errors=replace removed",
-      "old": "raw.decode(\"utf-8\", errors=\"replace\")",
-      "new": "raw.decode(\"utf-8\")"
-    },
-    {
-      "name": "opened for writing",
-      "old": "os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK",
-      "new": "os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK"
+      "old": "complete.decode(\"utf-8\", errors=\"replace\")",
+      "new": "complete.decode(\"utf-8\")"
     },
     {
       "name": "partial line returned",
@@ -73,19 +58,94 @@
       "new": "return True"
     },
     {
-      "name": "duplicate owners kept",
-      "old": "found = sorted(pair for pair in owners if seen[pair[0]] == 1)",
-      "new": "found = sorted(owners)"
-    },
-    {
-      "name": "link followed at open",
-      "old": "os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK",
-      "new": "os.O_RDONLY | os.O_NONBLOCK"
-    },
-    {
       "name": "non-regular file read",
       "old": "        if not stat.S_ISREG(info.st_mode):\n            raise UnsafeOutbox(\"outbox is not a regular file\")\n",
       "new": ""
+    },
+    {
+      "name": "owner stem not skipped",
+      "old": "if owner == RESERVED_OUTBOX or not _plain(path, root, real_root):",
+      "new": "if not _plain(path, root, real_root):"
+    },
+    {
+      "name": "glob widened to every directory",
+      "old": "\"outbox*\", \"*.md\"))",
+      "new": "\"*\", \"*.md\"))"
+    },
+    {
+      "name": "duplicate owners kept",
+      "old": "found = sorted((owner, paths[0]) for owner, paths in seen.items() if len(paths) == 1)",
+      "new": "found = sorted((owner, paths[0]) for owner, paths in seen.items())"
+    },
+    {
+      "name": "owner bound to crew dir path (any crew dir accepted)",
+      "old": "if owners.get(owner) == os.path.basename(os.path.dirname(os.path.dirname(path))):",
+      "new": "if owner in owners:"
+    },
+    {
+      "name": "unbound counted as nothing",
+      "old": "            unbound += 1",
+      "new": "            pass"
+    },
+    {
+      "name": "binding ignored, every stem accepted",
+      "old": "if owners.get(owner) == os.path.basename(os.path.dirname(os.path.dirname(path))):",
+      "new": "if True:"
+    },
+    {
+      "name": "missing binding reads the file anyway",
+      "old": "owners.get(owner) == os.path.basename",
+      "new": "owners.get(owner, os.path.basename(os.path.dirname(os.path.dirname(path)))) == os.path.basename"
+    },
+    {
+      "name": "root not opened as a directory",
+      "old": "fds.append(os.open(root, os.O_RDONLY | os.O_DIRECTORY))",
+      "new": "fds.append(os.open(root, os.O_RDONLY))"
+    },
+    {
+      "name": "directory components followed through links",
+      "old": "DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW",
+      "new": "DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY"
+    },
+    {
+      "name": "non-directory component accepted",
+      "old": "DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW",
+      "new": "DIR_FLAGS = os.O_RDONLY | os.O_NOFOLLOW"
+    },
+    {
+      "name": "non-directory errno not refused",
+      "old": "if err.errno in (errno.ELOOP, errno.ENOTDIR):",
+      "new": "if err.errno == errno.ELOOP:"
+    },
+    {
+      "name": "link errno not refused",
+      "old": "if err.errno in (errno.ELOOP, errno.ENOTDIR):",
+      "new": "if err.errno == errno.ENOTDIR:"
+    },
+    {
+      "name": "intermediate fds left open",
+      "old": "        for fd in fds:\n            os.close(fd)",
+      "new": "        os.close(fds[-1])"
+    },
+    {
+      "name": "fds not closed",
+      "old": "        for fd in fds:\n            os.close(fd)",
+      "new": "        pass"
+    },
+    {
+      "name": "opened for writing",
+      "old": "FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK",
+      "new": "FILE_FLAGS = os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK"
+    },
+    {
+      "name": "file link followed at open",
+      "old": "FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK",
+      "new": "FILE_FLAGS = os.O_RDONLY | os.O_NONBLOCK"
+    },
+    {
+      "name": "file open can block on a FIFO",
+      "old": "FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK",
+      "new": "FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW"
     }
   ]
 }

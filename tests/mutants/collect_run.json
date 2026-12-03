@@ -18,11 +18,6 @@
       "new": "return True"
     },
     {
-      "name": "cache not dropped on reset",
-      "old": "            if restart:\n                state.drop_lines(key)",
-      "new": "            if False:\n                state.drop_lines(key)"
-    },
-    {
       "name": "dry-run posts",
       "old": "    if args.dry_run:\n        stdout.write(",
       "new": "    if False:\n        stdout.write("
@@ -58,11 +53,6 @@
       "new": "    if False:\n"
     },
     {
-      "name": "cursors not saved",
-      "old": "        state.save_cursors(cursors)",
-      "new": "        pass"
-    },
-    {
       "name": "ingest token not sent",
       "old": "\"Authorization\": f\"Bearer {token}\", \"Content-Type\"",
       "new": "\"Content-Type\""
@@ -71,16 +61,6 @@
       "name": "client query dropped",
       "old": "urllib.parse.urlencode({'client': client})",
       "new": "urllib.parse.urlencode({'client': 'ev'})"
-    },
-    {
-      "name": "cache keyed by owner name instead of path",
-      "old": "key = hashlib.sha256(os.path.relpath(path, root).encode(\"utf-8\")).hexdigest()",
-      "new": "key = hashlib.sha256(owner.encode(\"utf-8\")).hexdigest()"
-    },
-    {
-      "name": "duplicate owners not logged",
-      "old": "    if duplicates:\n        log(f\"skipped duplicate_owners={duplicates}\")",
-      "new": "    if False:\n        log(f\"skipped duplicate_owners={duplicates}\")"
     },
     {
       "name": "ingest redirect followed",
@@ -93,14 +73,69 @@
       "new": "    except (ValueError, OSError, gh.GhError) as err:"
     },
     {
-      "name": "cache kept across a reset",
-      "old": "return owner, key, restart, fresh, ([] if restart else state.lines(key))",
-      "new": "return owner, key, restart, fresh, state.lines(key)"
+      "name": "duplicate owners not logged",
+      "old": "    for name, count in ((\"duplicate_owners\", duplicates), (\"unbound\", unbound)):\n        if count:",
+      "new": "    for name, count in ((\"duplicate_owners\", 0), (\"unbound\", unbound)):\n        if count:"
     },
     {
-      "name": "lost cursor is not a restart",
-      "old": "restart = reset or cursor is None",
-      "new": "restart = reset"
+      "name": "unbound not logged",
+      "old": "    for name, count in ((\"duplicate_owners\", duplicates), (\"unbound\", unbound)):\n        if count:",
+      "new": "    for name, count in ((\"duplicate_owners\", duplicates), (\"unbound\", 0)):\n        if count:"
+    },
+    {
+      "name": "skipped logged even at zero",
+      "old": "        if count:\n            log(",
+      "new": "        if True:\n            log("
+    },
+    {
+      "name": "owner binding not passed to scan",
+      "old": "outbox.scan(root, owners)",
+      "new": "outbox.scan(root, {})"
+    },
+    {
+      "name": "state keyed by owner name instead of path",
+      "old": "cursor, cached = state.load_outbox(relpath)",
+      "new": "cursor, cached = state.load_outbox(owner)"
+    },
+    {
+      "name": "state written under the owner name instead of path",
+      "old": "state.save_outbox(relpath, cursor, lines)",
+      "new": "state.save_outbox(owner, cursor, lines)"
+    },
+    {
+      "name": "cache kept across a reset",
+      "old": "lines = fresh if reset else cached + fresh",
+      "new": "lines = cached + fresh"
+    },
+    {
+      "name": "cache never kept (every run rebuilds from fresh lines only)",
+      "old": "lines = fresh if reset else cached + fresh",
+      "new": "lines = fresh"
+    },
+    {
+      "name": "outbox state written before every read finished",
+      "old": "    reads = [_read_one(state, root, owner, path) for owner, path in found]\n    if not dry_run:\n        for _, relpath, cursor, lines in reads:\n            state.save_outbox(relpath, cursor, lines)",
+      "new": "    reads = []\n    for owner, path in found:\n        reads.append(_read_one(state, root, owner, path))\n        if not dry_run:\n            _, relpath, cursor, lines = reads[-1]\n            state.save_outbox(relpath, cursor, lines)"
+    },
+    {
+      "name": "outbox state never saved",
+      "old": "        for _, relpath, cursor, lines in reads:\n            state.save_outbox(relpath, cursor, lines)",
+      "new": "        for _, relpath, cursor, lines in reads:\n            pass"
+    },
+    {
+      "name": "dry-run saves outbox state",
+      "old": "    if not dry_run:\n        for _, relpath",
+      "new": "    if True:\n        for _, relpath"
+    },
+    {
+      "name": "lines not saved with the cursor",
+      "old": "state.save_outbox(relpath, cursor, lines)",
+      "new": "state.save_outbox(relpath, cursor, [])"
+    },
+    {
+      "name": "cursor not saved with the lines",
+      "old": "state.save_outbox(relpath, cursor, lines)",
+      "new": "state.save_outbox(relpath, {\"inode\": 0, \"offset\": 0}, lines)"
     }
   ]
 }

@@ -40,6 +40,8 @@ class PortfolioTests(C.CollectCase):
         self.assertEqual(p.lanes, H.LANE_MAP)
         self.assertEqual(p.prefixes, H.PREFIXES)
         self.assertEqual(p.owner_relays, frozenset({"hub-1"}))
+        self.assertEqual(p.owners, {"ev-lane-1": "ev", "ev-lane-2": "ev", "hub-1": "hub",
+                                    "ca-lane-1": "ca", "cb-lane-1": "cb"})
         self.assertTrue(p.gh_owner_login)
         self.assertEqual(p.ingest_url, C.INGEST_URL)
         for value in (p.outbox_root, p.gh_token_path, p.ingest_token_path, p.state_dir):
@@ -63,6 +65,7 @@ class PortfolioTests(C.CollectCase):
         self.assertEqual(p.ingest_token_path, str(self.tmp / "ingest-token"))
         self.assertEqual(p.gh_owner_login, C.OWNER_LOGIN)
         self.assertEqual(p.prefixes["ca-lane-1"], frozenset({"ca"}))
+        self.assertEqual(p.owners, C.OWNERS)
         self.assertEqual(p.clients["client-a"].orgs, ())
         self.assertTrue(p.clients["client-a"].walled)
 
@@ -144,6 +147,33 @@ class PortfolioTests(C.CollectCase):
         self.refused("prefixes as text", lambda d: d["outboxes"]["prefixes"].update({"hub-1": "hx"}))
         self.refused("relays as text", lambda d: d["outboxes"].update(owner_relays="hub-1"))
         self.refused("state dir as number", lambda d: d["state"].update(dir=7))
+
+    # owners: the crew dir each outbox owner is bound to
+
+    def test_owners_are_required_and_must_be_a_table_of_text(self):
+        self.refused("no owners", lambda d: d["outboxes"].pop("owners"))
+        self.refused("owners as text", lambda d: d["outboxes"].update(owners="ev"))
+        self.refused("owners as list", lambda d: d["outboxes"].update(owners=["ev-lane-1"]))
+        self.refused("crew dir as list", lambda d: d["outboxes"]["owners"].update({"ev-lane-1": ["ev"]}))
+        self.refused("crew dir as number", lambda d: d["outboxes"]["owners"].update({"ev-lane-1": 7}))
+
+    def test_bad_owner_names_refused(self):
+        for bad in ("Ev-Lane", "a/b", "../x", "", "-x", ".hidden", "a.b", "a_b", "a b", "x\x00y"):
+            self.refused("owner " + repr(bad), lambda d, bad=bad:
+                         d["outboxes"]["owners"].update({bad: "ev"}))
+
+    def test_bad_crew_dir_names_refused(self):
+        for bad in ("..", ".", "", "a/b", "../ev", "/ev", ".hidden", "Ev", "a.b", "a b", "ev\\x"):
+            self.refused("crew dir " + repr(bad), lambda d, bad=bad:
+                         d["outboxes"]["owners"].update({"ev-lane-1": bad}))
+
+    def test_the_owner_key_is_refused(self):
+        self.refused("owner key", lambda d: d["outboxes"]["owners"].update({"owner": "ev"}))
+
+    def test_good_owner_names_load(self):
+        doc = self.base()
+        doc["outboxes"]["owners"].update({"0x-lane": "0-crew", "w-lane-1": "ev"})
+        self.assertEqual(self.load(doc).owners["0x-lane"], "0-crew")
 
     def test_unparseable_file_refused(self):
         path = self.tmp / "bad.toml"
