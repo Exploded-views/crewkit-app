@@ -59,6 +59,13 @@ class GateTests(unittest.TestCase):
         for name in set(all_jobs) - {"ci-ok"}:
             self.assertIn("needs." + name + ".result", gate, name)
 
+    def test_ci_ok_compares_each_needs_result_to_success(self):
+        gate = jobs(CI)["ci-ok"]
+        self.assertIn("TESTS: ${{ needs.tests.result }}", gate)
+        self.assertIn("MUTANTS: ${{ needs.mutants.result }}", gate)
+        self.assertIn('[ "$TESTS" = success ]', gate)
+        self.assertIn('[ "$MUTANTS" = success ]', gate)
+
     def test_permissions_stay_read_only(self):
         self.assertIn("permissions:\n  contents: read\n", CI)
         self.assertNotRegex(CI, r"(?m)^ +permissions:")
