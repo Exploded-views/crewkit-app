@@ -1,4 +1,12 @@
 # Example status server config. Codenames only; replace the relative paths on deploy.
+#
+# For a deploy under the hardened systemd unit (see docs/deploy.md), follow these rules and check
+# them with: python3 deploy/render.py --config deploy.toml --out rendered --server-config status.toml
+#   - db_path, tokens_path and enrol_path: absolute paths under the deploy state_dir (the only
+#     writable directory), for example /var/lib/crewkit-app/status.sqlite. The relative paths below
+#     are for a local run only: under the unit the working directory is read-only.
+#   - web_dir: <install_root>/current/web, for example /srv/crewkit-app/current/web.
+#   - bind_host and port: the same as bind_host and port in the deploy toml.
 bind_host = "127.0.0.1"
 port = 8787
 db_path = "data/status.sqlite"

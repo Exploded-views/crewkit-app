@@ -121,6 +121,71 @@
       "name": "tls block always empty",
       "old": "if not cfg[\"tls\"]:",
       "new": "if False:"
+    },
+    {
+      "name": "mapped IPv4 range allowed",
+      "old": "if net.version == 6 and net.overlaps(MAPPED):",
+      "new": "if False:"
+    },
+    {
+      "name": "public network allowed",
+      "old": "if not net.is_private:",
+      "new": "if False:"
+    },
+    {
+      "name": "overbroad network allowed",
+      "old": "if net.prefixlen < MIN_PREFIX[net.version]:",
+      "new": "if False:"
+    },
+    {
+      "name": "IPv6 breadth limit too wide",
+      "old": "6: 32}",
+      "new": "6: 31}"
+    },
+    {
+      "name": "IPv6 breadth limit too narrow",
+      "old": "6: 32}",
+      "new": "6: 33}"
+    },
+    {
+      "name": "server state path outside state_dir allowed",
+      "old": "and value.startswith(state_dir + \"/\"))",
+      "new": "and value.startswith(\"/\"))"
+    },
+    {
+      "name": "server state path prefix without slash",
+      "old": "value.startswith(state_dir + \"/\")",
+      "new": "value.startswith(state_dir)"
+    },
+    {
+      "name": "server state path dot parts allowed",
+      "old": "not any(part in (\".\", \"..\", \"\") for part in value[1:].split(\"/\"))",
+      "new": "True"
+    },
+    {
+      "name": "server state path unchecked",
+      "old": "if not _state_path(value, cfg[\"state_dir\"]):",
+      "new": "if False:"
+    },
+    {
+      "name": "server web_dir unchecked",
+      "old": "if server.web_dir != cfg[\"install_root\"] + \"/current/web\":",
+      "new": "if False:"
+    },
+    {
+      "name": "server bind host unchecked",
+      "old": "if not _same_host(server.bind_host, cfg[\"bind_host\"]):",
+      "new": "if False:"
+    },
+    {
+      "name": "server port unchecked",
+      "old": "if server.bind_port != cfg[\"port\"]:",
+      "new": "if False:"
+    },
+    {
+      "name": "server config ignored",
+      "old": "    if server_config is not None:\n        check_server_config(cfg, server_config)\n",
+      "new": ""
     }
   ]
 }

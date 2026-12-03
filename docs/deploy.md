@@ -15,13 +15,26 @@ This writes `rendered/crewkit-status-api.service` (a systemd user unit) and
 `rendered/traefik/crewkit-status.yml` (a Traefik file-provider config). Every value is checked
 before any text is made; on a refusal nothing is written and one line is printed (exit 2).
 
+Also pass the server config, so the render refuses a config that does not fit the hardened unit:
+
+    python3 deploy/render.py --config deploy.toml --out rendered --server-config status.toml
+
+The server config (`status.example.toml` is the template) must have:
+
+- `db_path`, `tokens_path` and `enrol_path`: absolute paths under `state_dir`. The unit makes
+  everything else read-only (`ProtectSystem=strict`, and `WorkingDirectory` is replaced on every
+  release), and enrolment burns its code file in the enrol file's directory, so that directory
+  must be writable.
+- `web_dir`: `<install_root>/current/web`.
+- `bind_host` and `port`: equal to the deploy toml's `bind_host` and `port` (the proxy URL uses them).
+
 - `install_root`, `state_dir`, `config_path`: plain absolute paths.
 - `bind_host`: a literal IP address that is not a wildcard (never `0.0.0.0` or `::`). `port`: 1024 to 65535.
 - `hostname`: a plain DNS name, no wildcard. `entrypoint`: a lowercase name; a name containing `tunnel` is refused.
-- `allow_cidrs`: the networks the proxy lets in; a default route (`0.0.0.0/0`, `::/0`) is refused.
+- `allow_cidrs`: the networks the proxy lets in. Each must be a private network (RFC 1918, a `fd00::/8` style range or a documentation range), no broader than /8 (IPv4) or /32 (IPv6), and must not overlap `::ffff:0:0/96`; a default route (`0.0.0.0/0`, `::/0`) is refused.
 - `tls` and, only with `tls`, `cert_resolver`.
 
-The unit runs `python3 -m ckapp --config <config_path>` with a 64 MB memory cap, a 20% CPU quota,
+The unit sets `PYTHONDONTWRITEBYTECODE=1` (the release directory is read-only) and runs `/usr/bin/python3`, which must be Python 3.11 or later (the server needs `tomllib`). It runs `python3 -m ckapp --config <config_path>` with a 64 MB memory cap, a 20% CPU quota,
 no new privileges, a private tmp, a read-only home and write access to `state_dir` only. The proxy
 file adds an allow-list for `allow_cidrs` and the same security headers the API sends.
 
@@ -30,7 +43,7 @@ file adds an allow-list for `allow_cidrs` and the same security headers the API 
     python3 tools/release.py --version 1.2.3 --out dist
 
 This writes `dist/crewkit-app-1.2.3.tar.gz` and `dist/SHA256SUMS`. The tarball is deterministic:
-the same tree gives the same bytes. CI builds it and runs `sha256sum -c SHA256SUMS` on every change.
+the same tree gives the same bytes. Only files git tracks are shipped, so build from a clean checkout. The bytes are identical only on the same zlib and Python build (gzip output can differ between zlib builds), so compare tarballs only when built with the same toolchain; the `--pin` is the sha256 of the one tarball you install. CI builds it and runs `sha256sum -c SHA256SUMS` on every change.
 Record the sha256 of the tarball out of band; it is the `--pin` for the install.
 
 ## 3. Install: dry run first, then --apply
@@ -40,7 +53,7 @@ Record the sha256 of the tarball out of band; it is the `--pin` for the install.
 
 Run it as the service user, never as root (it refuses). Without `--apply` it is a dry run: it checks
 the tarball against its `SHA256SUMS` line and against `--pin`, checks that every member is a regular
-file or directory with a safe relative name, prints each step and changes nothing. Repeat the same
+file or directory with a safe, unique relative name, prints each step and changes nothing. Repeat the same
 command with `--apply` to do it:
 
     deploy/install.sh --tarball ... --sums ... --pin ... --root /srv/crewkit-app --apply

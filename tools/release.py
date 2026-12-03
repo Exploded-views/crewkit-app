@@ -8,15 +8,18 @@
 The tarball holds server/ckapp, web (not web/test), schemas, deploy, LICENSE and
 status.example.toml: sorted names, mtime 0, uid and gid 0, empty user and group names, mode 0644
 (0755 for directories and deploy/install.sh), regular files and directories only, and a gzip
-header with no time and no file name. The same tree gives the same bytes.
+header with no time and no file name. Only files that git tracks are shipped (git ls-files), so an
+untracked or ignored file in the tree never reaches the tarball. The same tree gives the same bytes
+on the same zlib and Python build: gzip output at compresslevel 9 can differ between zlib builds
+(for example zlib-ng), so compare tarballs only when built with the same toolchain.
 """
 from __future__ import annotations
 
 import gzip
 import hashlib
 import io
-import os
 import re
+import subprocess
 import sys
 import tarfile
 from pathlib import Path
@@ -30,34 +33,45 @@ SKIP_SUFFIXES = (".pyc", ".pyo")
 EXECUTABLE = frozenset({"deploy/install.sh"})
 
 
-def _walk(repo: Path, rel: str, found: dict) -> None:
-    """Add every shipped file under repo/rel to found {relative name: path}."""
-    with os.scandir(repo / rel) as entries:
-        for entry in sorted(entries, key=lambda item: item.name):
-            name = f"{rel}/{entry.name}"
-            if entry.is_symlink():
-                raise ValueError("release: a link in the shipped tree")
-            if entry.is_dir(follow_symlinks=False):
-                if entry.name not in SKIP_DIRS and name not in SKIP_PATHS:
-                    _walk(repo, name, found)
-            elif entry.is_file(follow_symlinks=False):
-                if not entry.name.endswith(SKIP_SUFFIXES):
-                    found[name] = Path(entry.path)
-            else:
-                raise ValueError("release: a special file in the shipped tree")
+def _tracked(repo: Path) -> set:
+    """The names git tracks in repo (git ls-files -z, no shell). ValueError when git cannot say."""
+    try:
+        res = subprocess.run(["git", "-C", str(repo), "ls-files", "-z"], capture_output=True, check=True,
+                             timeout=60)
+        return {name for name in res.stdout.decode("utf-8").split("\0") if name}
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        raise ValueError("release: cannot list the files git tracks") from None
+
+
+def _shipped(name: str) -> bool:
+    """True for a tracked name inside the allow-listed trees that is not skipped."""
+    parts = name.split("/")
+    if not any(name.startswith(tree + "/") for tree in TREES):
+        return False
+    if any(part in SKIP_DIRS for part in parts[:-1]) or name.endswith(SKIP_SUFFIXES):
+        return False
+    return not any(name == skip or name.startswith(skip + "/") for skip in SKIP_PATHS)
 
 
 def _collect(repo: Path) -> dict:
+    """{relative name: path} for every tracked file to ship; ValueError for an unsafe or missing one."""
+    tracked = _tracked(repo)
     found: dict = {}
     for tree in TREES:
         if not (repo / tree).is_dir() or (repo / tree).is_symlink():
             raise ValueError("release: a shipped directory is missing")
-        _walk(repo, tree, found)
+    for name in sorted(tracked):
+        if _shipped(name):
+            found[name] = repo / name
     for name in FILES:
-        path = repo / name
-        if path.is_symlink() or not path.is_file():
+        if name not in tracked:
             raise ValueError("release: a shipped file is missing")
-        found[name] = path
+        found[name] = repo / name
+    for name, path in found.items():
+        if path.is_symlink():
+            raise ValueError("release: a link in the shipped tree")
+        if not path.is_file():
+            raise ValueError("release: a shipped file is missing")
     return found
 
 

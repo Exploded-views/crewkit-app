@@ -4,7 +4,12 @@
     "python3",
     "-m",
     "unittest",
-    "tests.test_release"
+    "tests.test_release.ContentTests",
+    "tests.test_release.DeterminismTests",
+    "tests.test_release.TrackedOnlyTests",
+    "tests.test_release.OutputTests",
+    "tests.test_release.CliTests",
+    "tests.test_release.EndToEndTests"
   ],
   "mutants": [
     {
@@ -54,8 +59,8 @@
     },
     {
       "name": "web tests shipped",
-      "old": "if entry.name not in SKIP_DIRS and name not in SKIP_PATHS:",
-      "new": "if True:"
+      "old": "return not any(name == skip or name.startswith(skip + \"/\") for skip in SKIP_PATHS)",
+      "new": "return True"
     },
     {
       "name": "schemas not shipped",
@@ -96,6 +101,21 @@
       "name": "refusal not caught",
       "old": "except ValueError as err:",
       "new": "except KeyError as err:"
+    },
+    {
+      "name": "untracked files shipped",
+      "old": "if _shipped(name):",
+      "new": "if True:"
+    },
+    {
+      "name": "untracked files read from disk",
+      "old": "return {name for name in res.stdout.decode(\"utf-8\").split(\"\\0\") if name}",
+      "new": "return {str(p.relative_to(repo)) for p in repo.rglob(\"*\") if p.is_file() and \".git\" not in p.parts}"
+    },
+    {
+      "name": "allow-listed trees unchecked",
+      "old": "if not any(name.startswith(tree + \"/\") for tree in TREES):",
+      "new": "if False:"
     }
   ]
 }

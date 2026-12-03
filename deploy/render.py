@@ -3,9 +3,12 @@
 
   load(path) -> dict          read a deploy toml and validate it (ValueError on any refusal)
   validate(doc) -> dict       check every value, return the normalised settings (ValueError)
-  render(doc) -> dict         {"crewkit-status-api.service": text, "traefik/crewkit-status.yml": text};
-                              validates first, so nothing is produced for a refused doc
-  main(argv) -> int           --config FILE --out DIR; 0 on success, 2 with a one-line error on refusal
+  render(doc, server_config=None) -> dict
+                              {"crewkit-status-api.service": text, "traefik/crewkit-status.yml": text};
+                              validates first, so nothing is produced for a refused doc; with a
+                              server config path it also checks that file fits the deploy settings
+  main(argv) -> int           --config FILE --out DIR [--server-config FILE]; 0 on success, 2 with a
+                              one-line error on refusal
 
 The text comes from deploy/templates. Every value is checked before any text is made, and an error
 message never repeats a value. Stdlib only, apart from the server package for the bind check and
@@ -38,6 +41,8 @@ ENTRYPOINT = re.compile(r"[a-z0-9][a-z0-9-]*")
 RESOLVER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
 TOKEN = re.compile(r"@@([A-Z_]+)@@")
 NO_DEFAULT_ROUTE = (ipaddress.ip_network("0.0.0.0/8"), ipaddress.ip_network("::/8"))
+MAPPED = ipaddress.ip_network("::ffff:0:0/96")
+MIN_PREFIX = {4: 8, 6: 32}
 
 
 def _refuse(key: str, why: str) -> ValueError:
@@ -94,6 +99,12 @@ def _cidrs(value) -> list:
             raise _refuse("allow_cidrs", "must hold only valid networks") from None
         if any(net.version == bad.version and net.supernet_of(bad) for bad in NO_DEFAULT_ROUTE):
             raise _refuse("allow_cidrs", "must not hold a default route")
+        if net.version == 6 and net.overlaps(MAPPED):
+            raise _refuse("allow_cidrs", "must not overlap the IPv4-mapped range")
+        if not net.is_private:
+            raise _refuse("allow_cidrs", "must hold only private networks")
+        if net.prefixlen < MIN_PREFIX[net.version]:
+            raise _refuse("allow_cidrs", "must not hold a network that broad")
         nets.append(str(net))
     return nets
 
@@ -152,9 +163,56 @@ def _template(name: str) -> str:
     return (TEMPLATES / name).read_text(encoding="utf-8")
 
 
-def render(doc: dict) -> dict:
-    """The two files, as text. Raises ValueError, and makes nothing, for a refused doc."""
+def _state_path(value, state_dir: str) -> bool:
+    """True for an absolute path with no dot parts that lies strictly under state_dir."""
+    return (isinstance(value, str) and value.startswith("/")
+            and not any(part in (".", "..", "") for part in value[1:].split("/"))
+            and value.startswith(state_dir + "/"))
+
+
+def _same_host(left: str, right: str) -> bool:
+    try:
+        return ipaddress.ip_address(left) == ipaddress.ip_address(right)
+    except ValueError:
+        return False
+
+
+def check_server_config(cfg: dict, path: str) -> None:
+    """Refuse (ValueError, no value echoed) a server config that does not fit the validated settings.
+
+    db_path, tokens_path and enrol_path (when set) must be absolute and under state_dir, web_dir must
+    be <install_root>/current/web, and bind_host and port must equal the deploy settings. OSError
+    for a file that cannot be read.
+    """
+    try:
+        server = config.load(path)
+    except (tomllib.TOMLDecodeError, UnicodeError):
+        raise ValueError("deploy: the server config is not valid TOML") from None
+    except ValueError:
+        raise ValueError("deploy: the server config is not valid") from None
+    for key, value in (("db_path", server.db_path), ("tokens_path", server.tokens_path),
+                       ("enrol_path", server.enrol_path)):
+        if key == "enrol_path" and value is None:
+            continue
+        if not _state_path(value, cfg["state_dir"]):
+            raise _refuse(f"server config {key}", "must be an absolute path under state_dir")
+    if server.web_dir != cfg["install_root"] + "/current/web":
+        raise _refuse("server config web_dir", "must be <install_root>/current/web")
+    if not _same_host(server.bind_host, cfg["bind_host"]):
+        raise _refuse("server config bind_host", "must equal the deploy bind_host")
+    if server.bind_port != cfg["port"]:
+        raise _refuse("server config port", "must equal the deploy port")
+
+
+def render(doc: dict, server_config: str | None = None) -> dict:
+    """The two files, as text. Raises ValueError, and makes nothing, for a refused doc.
+
+    With server_config (a path), that server config must fit the deploy settings; see
+    check_server_config.
+    """
     cfg = validate(doc)
+    if server_config is not None:
+        check_server_config(cfg, server_config)
     csp = dict(api.SECURITY_HEADERS)["Content-Security-Policy"]
     if '"' in csp or "\\" in csp:
         raise ValueError("deploy: the security policy text cannot be quoted")
@@ -178,12 +236,16 @@ def render(doc: dict) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else list(argv)
-    if len(args) != 4 or args[0] != "--config" or args[2] != "--out":
-        print("usage: render.py --config FILE --out DIR", file=sys.stderr)
+    pairs = list(zip(args[::2], args[1::2]))
+    flags = [flag for flag, _ in pairs]
+    if (len(args) % 2 or len(set(flags)) != len(flags) or not {"--config", "--out"} <= set(flags)
+            or set(flags) - {"--config", "--out", "--server-config"}):
+        print("usage: render.py --config FILE --out DIR [--server-config FILE]", file=sys.stderr)
         return 2
+    opts = dict(pairs)
     try:
-        files = render(load(args[1]))
-        out = Path(args[3])
+        files = render(load(opts["--config"]), server_config=opts.get("--server-config"))
+        out = Path(opts["--out"])
         for name, text in files.items():
             target = out / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -192,7 +254,7 @@ def main(argv: list[str] | None = None) -> int:
         print(str(err) if str(err).startswith("deploy: ") else "deploy: refused", file=sys.stderr)
         return 2
     except OSError:
-        print("deploy: cannot read the deploy file or write the output", file=sys.stderr)
+        print("deploy: cannot read a config file or write the output", file=sys.stderr)
         return 2
     return 0
 
