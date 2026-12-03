@@ -3,6 +3,10 @@ bind_host = "127.0.0.1"
 port = 8787
 db_path = "data/status.sqlite"
 tokens_path = "data/tokens.json"
+web_dir = "web"
+enrol_path = "data/enrol.json"
+tls = false
+session_days = 30
 
 [clients]
 ev = "open"

@@ -22,5 +22,7 @@ jobs:
           python-version: "3.12"
       - name: Unit tests
         run: python3 -m unittest discover -s tests
+      - name: Web unit tests
+        run: node --test web/test/
       - name: Mutation check (every mutant must fail the suite)
         run: python3 tools/mutate.py tests/mutants/*.json

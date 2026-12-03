@@ -152,6 +152,17 @@ class Store:
         keys = ("client", "source", "seq", "generated_at", "collected_at")
         return [dict(zip(keys, row)) for row in rows]
 
+    def add_session(self, sha256: str, grant: dict, expires_at: str) -> None:
+        """Store one web session: the sha256 hex of its token, its grant (a JSON-able dict) and expiry.
+
+        P1.4 stub. The token itself is never stored.
+        """
+        raise NotImplementedError
+
+    def sessions(self) -> list:
+        """Every stored session as {"sha256", "grant", "expires_at"} dicts. P1.4 stub."""
+        raise NotImplementedError
+
     def events(self, clients) -> list:
         """Event dicts (client, item_id, event, at) in insertion order."""
         rows = self._select(

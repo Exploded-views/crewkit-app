@@ -1,0 +1,102 @@
+/* One column, 16 px gutter, system fonts, light and dark. No fixed width above 320 px. */
+:root {
+  color-scheme: light dark;
+  --fg: #1a1a1a;
+  --bg: #ffffff;
+  --muted: #5c5c5c;
+  --line: #d6d6d6;
+  --amber: #8a5a00;
+  --red: #b00020;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #ececec;
+    --bg: #111111;
+    --muted: #a8a8a8;
+    --line: #3a3a3a;
+    --amber: #f0b429;
+    --red: #ff6b6b;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+html {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 100%;
+  line-height: 1.4;
+  color: var(--fg);
+  background: var(--bg);
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  display: block;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+h1, h2 {
+  margin: 16px 0 8px;
+  font-size: 1.1rem;
+}
+
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+li {
+  min-height: 44px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 16px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.stale-amber {
+  color: var(--amber);
+}
+
+.stale-red {
+  color: var(--red);
+}
+
+.overdue {
+  color: var(--red);
+}

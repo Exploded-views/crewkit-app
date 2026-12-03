@@ -5,15 +5,22 @@ import ipaddress
 import re
 import tomllib
 from dataclasses import dataclass
+from pathlib import Path
 
 LEVELS = ("open", "titles", "counts")
 RESERVED_CLIENT = "unattributed"
 CODENAME = re.compile(r"[a-z0-9][a-z0-9-]*")
+DEFAULT_WEB_DIR = str(Path(__file__).resolve().parents[2] / "web")
+DEFAULT_SESSION_DAYS = 30
 
 
 @dataclass(frozen=True)
 class Config:
-    """bind_host, bind_port, db_path, tokens_path, clients {codename: level}, intervals {source: secs}."""
+    """bind_host, bind_port, db_path, tokens_path, clients {codename: level}, intervals {source: secs}.
+
+    P1.4 keys (all optional in the file): web_dir (str, default <repo>/web), enrol_path (str or
+    None, the owner-placed enrolment file), tls (bool, Secure cookie), session_days (int > 0).
+    """
 
     bind_host: str
     bind_port: int
@@ -21,6 +28,10 @@ class Config:
     tokens_path: str
     clients: dict
     intervals: dict
+    web_dir: str = DEFAULT_WEB_DIR
+    enrol_path: str | None = None
+    tls: bool = False
+    session_days: int = DEFAULT_SESSION_DAYS
 
 
 def _field(doc: dict, key: str, kind: type):
