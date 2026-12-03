@@ -48,7 +48,7 @@ Projects rows, one per client in `counts`; clients in `/meta.clients` but missin
 |---|---|---|
 | client codename | "needs you" when status is `counts.open` > 0, else "moving" | <open> open, <blocked> blocked |
 
-Blocked comes from `blocked[]` for that client (0 when absent). Blocked rows are built from visible rows only, so a walled client shows blocked as "-". A walled client therefore appears as counts only, matching the API's walls.
+Blocked comes from `blocked[]` for that client: absent from `blocked[]` means 0 blocked rows reported. The server builds `blocked[]` from item rows, and a walled client has no item rows (its feed carries a count only), so for a walled client 0 would be a guess. The consumer therefore takes a `walled` list in the consumer's config (the codenames the server holds at the counts level, set at deploy with the token), and a walled client shows blocked as "unknown", never 0. A walled client therefore appears as counts only, matching the API's walls.
 
 ## The owner section of `crewkit status` (C)
 
@@ -57,10 +57,10 @@ Counts only, for every client, including clients at the open level: never a titl
 Sources of the figures:
 
 - Needs total is the sum of `counts.open` over `/home` (not the length of `/home.needs`, which is capped and leaves out walled clients).
-- Oldest is the min `waiting_since` over `/home.needs`.
+- Oldest is the min `waiting_since` over `/home.needs`. Oldest covers only clients with rows; walled clients add to the total only.
 - Stale sources come from `/meta` `sources[]` with `stale: true`.
 
-The `--json` object: `{"reachable": true, "needs": <int>, "oldest_waiting_since": <timestamp or null>, "clients": [{"codename": "<name>", "open": <int>, "blocked": <int or null>}], "stale_sources": ["<name>"]}`; blocked is null for a walled client. Its fields are `reachable`, `needs`, `oldest_waiting_since`, `clients` (each with `codename`, `open`, `blocked`) and `stale_sources`. In the failure state it is `{"reachable": false}`, the table shows a "status unavailable" line, the node rows are still printed, and the run exits 69.
+The `--json` object: `{"reachable": true, "needs": <int>, "oldest_waiting_since": <timestamp or null>, "clients": [{"codename": "<name>", "open": <int>, "blocked": <int or null>}], "stale_sources": ["<name>"]}`; blocked is null (unknown) for a client in the `walled` list. Its fields are `reachable`, `needs`, `oldest_waiting_since`, `clients` (each with `codename`, `open`, `blocked`) and `stale_sources`. In the failure state it is `{"reachable": false}`, the table shows a "status unavailable" line, the node rows are still printed, and the run exits 69.
 
 ## Golden example bodies
 

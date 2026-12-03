@@ -31,7 +31,7 @@ LEVELS = {"ev": "open", "client-a": "counts", "client-b": "counts", "unattribute
 ROUTES = {
     "/meta": ("meta.json", "meta"),
     "/home": ("home.json", "home"),
-    "/needs-owner?limit=200": ("needs.json", "needs"),
+    "/needs-owner?limit=50": ("needs.json", "needs"),
 }
 # A read token for every client at the open ceiling (walls still cap client-a/client-b), no ingest.
 READER = dict(actor_kind="owner", read=[], ingest=[], fleet=True,
