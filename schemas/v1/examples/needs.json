@@ -1,0 +1,67 @@
+{
+  "generated_at": "2026-12-02T12:00:00Z",
+  "items": [
+    {
+      "class": null,
+      "client": "ev",
+      "closed_at": null,
+      "closed_by": null,
+      "closed_by_source": null,
+      "due": null,
+      "id": "ob:el-2",
+      "kind": "gate",
+      "needs_owner": true,
+      "opened_at": "2026-12-02T08:00:00Z",
+      "project": "ev/general",
+      "sources": [
+        "ob:el-2"
+      ],
+      "state": "open",
+      "title": "title ob:el-2",
+      "url": "https://example.invalid/ev/2",
+      "waiting_since": "2026-12-02T08:00:00Z"
+    },
+    {
+      "class": null,
+      "client": "ev",
+      "closed_at": null,
+      "closed_by": null,
+      "closed_by_source": null,
+      "due": null,
+      "id": "ob:el-1",
+      "kind": "owner_ask",
+      "needs_owner": true,
+      "opened_at": "2026-12-02T08:00:00Z",
+      "project": "ev/general",
+      "sources": [
+        "ob:el-1"
+      ],
+      "state": "open",
+      "title": "title ob:el-1",
+      "url": "https://example.invalid/ev/1",
+      "waiting_since": "2026-12-02T09:00:00Z"
+    },
+    {
+      "class": null,
+      "client": "ev",
+      "closed_at": null,
+      "closed_by": null,
+      "closed_by_source": null,
+      "due": null,
+      "id": "ob:el-3",
+      "kind": "review",
+      "needs_owner": true,
+      "opened_at": "2026-12-02T08:00:00Z",
+      "project": "ev/general",
+      "sources": [
+        "ob:el-3"
+      ],
+      "state": "open",
+      "title": "title ob:el-3",
+      "url": "https://example.invalid/ev/3",
+      "waiting_since": "2026-12-02T10:00:00Z"
+    }
+  ],
+  "next_cursor": null,
+  "schema": "crewkit.owner.needs/v1"
+}
