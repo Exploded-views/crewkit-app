@@ -100,7 +100,7 @@ class ShapeTests(unittest.TestCase):
         lines = self.unit(dict(TLS))
         for want in ("ExecStart=/usr/bin/python3 -m ckapp --config /srv/ckapp/status.toml",
                      "WorkingDirectory=/srv/ckapp/current", "Environment=PYTHONPATH=/srv/ckapp/current/server",
-                     "MemoryMax=64M", "CPUQuota=20%", "Nice=10", "NoNewPrivileges=yes", "PrivateTmp=yes",
+                     "Environment=PYTHONDONTWRITEBYTECODE=1", "MemoryMax=64M", "CPUQuota=20%", "Nice=10", "NoNewPrivileges=yes", "PrivateTmp=yes",
                      "ProtectSystem=strict", "ProtectHome=read-only", "ReadWritePaths=/var/lib/ckapp",
                      "Restart=on-failure", "UMask=0077"):
             self.assertEqual(lines.count(want), 1, want)
@@ -141,6 +141,17 @@ class ShapeTests(unittest.TestCase):
                      dict(bind_host="127.0.0.1"), dict(bind_host="::1")):
             render.validate(dict(TLS, **over))
             self.assertEqual(set(render.render(dict(TLS, **over))), {SERVICE, TRAEFIK}, over)
+
+
+class PrivateNetworkTests(unittest.TestCase):
+    def test_private_networks_up_to_slash_8_and_slash_32_are_accepted(self):
+        for cidrs in (["10.0.0.0/8"], ["192.168.1.0/24"], ["10.8.0.0/24"], ["172.16.0.0/12"], ["192.168.0.0/16"],
+                      ["fd00:abcd::/48"], ["fd00::/32"], ["2001:db8::/32"], ["10.8.0.0/24", "fd00:abcd::/48"]):
+            doc = dict(TLS, allow_cidrs=cidrs)
+            render.validate(doc)
+            text = render.render(doc)[TRAEFIK]
+            for cidr in cidrs:
+                self.assertIn('- "' + cidr + '"', text)
 
 
 class RefusalTests(unittest.TestCase):
@@ -196,6 +207,15 @@ class RefusalTests(unittest.TestCase):
                       ["198.51.100.0/24", "::/0"], ["198.51.100.0/24", "bad"]):
             self.refuse(f"allow_cidrs={cidrs!r}", allow_cidrs=cidrs)
 
+    def test_allow_cidrs_refuses_mapped_public_and_overbroad_networks(self):
+        # F1: ::ffff:0:0/96 overlaps all of IPv4 for a Go ipAllowList; public and very wide ranges are refused too.
+        for cidr in ("::ffff:0.0.0.0/96", "::ffff:0:0/96", "::ffff:192.0.2.0/120", "::ffff:10.0.0.0/104",
+                     "::ffff:8.8.8.0/120", "8.8.8.0/24", "1.1.1.1/32", "2000::/3", "2606:4700::/32",
+                     "128.0.0.0/1", "10.0.0.0/7", "8.0.0.0/5", "100.64.0.0/10", "fc00::/7", "fe80::/10",
+                     "fd00::/16", "fd00::/31"):
+            self.refuse(f"allow_cidrs={cidr!r}", allow_cidrs=[cidr])
+            self.refuse(f"allow_cidrs=[ok, {cidr!r}]", allow_cidrs=["198.51.100.0/24", cidr])
+
     def test_tls_must_be_a_bool_and_the_resolver_a_plain_name_only_when_tls(self):
         for tls in ("yes", 1, 0, None, "true"):
             self.refuse(f"tls={tls!r}", tls=tls)
@@ -247,6 +267,127 @@ class CliTests(unittest.TestCase):
                              capture_output=True, text=True, timeout=30)
         self.assertEqual(res.returncode, 2, res.stderr)
         self.assertNotIn("Traceback", res.stderr)
+
+
+SERVER_TAIL = '\n[clients]\nev = "open"\n\n[intervals]\noutbox = 900\n'
+
+
+def server_text(**over) -> str:
+    """A server config (ckapp.config format) that fits the TLS settings; keys in over replace or add."""
+    doc = dict(bind_host="192.0.2.10", port=8731, db_path="/var/lib/ckapp/status.sqlite",
+               tokens_path="/var/lib/ckapp/tokens.json", enrol_path="/var/lib/ckapp/enrol.json",
+               web_dir="/srv/ckapp/current/web", tls=True)
+    doc.update(over)
+    return toml_text(doc) + SERVER_TAIL
+
+
+class ServerConfigTests(unittest.TestCase):
+    """F4. Assumed API: render.render(doc, server_config=PATH) (keyword, default None) and the CLI flag
+    --server-config PATH. Both load the server config with ckapp.config.load and raise ValueError (CLI:
+    exit 2, one line, no value echoed) when db_path, tokens_path or enrol_path is not an absolute path
+    under state_dir, when web_dir is not <install_root>/current/web, or when bind_host or port differ
+    from the deploy settings."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.out = self.root / "out"
+
+    def server(self, text) -> str:
+        path = self.root / "status.toml"
+        path.write_text(text, encoding="utf-8")
+        return str(path)
+
+    def refuse(self, label, doc=None, **over):
+        path = self.server(server_text(**over))
+        with self.assertRaises(ValueError, msg=label) as ctx:
+            render.render(dict(doc or TLS), server_config=path)
+        self.assertNotIn("SENTINEL", str(ctx.exception))
+
+    def run_cli(self, doc, server_path):
+        cfg = self.root / "deploy.toml"
+        cfg.write_text(toml_text(doc), encoding="utf-8")
+        return subprocess.run([sys.executable, str(REPO / "deploy" / "render.py"), "--config", str(cfg),
+                               "--out", str(self.out), "--server-config", server_path],
+                              capture_output=True, text=True, timeout=30, cwd=self.root)
+
+    def test_a_matching_config_is_accepted_and_the_output_is_unchanged(self):
+        path = self.server(server_text())
+        self.assertEqual(render.render(dict(TLS), server_config=path), render.render(dict(TLS)))
+
+    def test_the_shipped_fixture_is_accepted(self):
+        path = str(FIXTURES / "server-tls.toml")
+        self.assertEqual(render.render(dict(TLS), server_config=path), render.render(dict(TLS)))
+
+    def test_a_matching_config_for_the_other_case_is_accepted(self):
+        path = self.server(server_text(bind_host="2001:db8::10", port=9000, db_path="/var/lib/ckapp-b/s.sqlite",
+                                       tokens_path="/var/lib/ckapp-b/t.json", enrol_path="/var/lib/ckapp-b/e.json",
+                                       web_dir="/opt/ckapp-b/current/web"))
+        self.assertEqual(set(render.render(dict(PLAIN_V6), server_config=path)), {SERVICE, TRAEFIK})
+
+    def test_a_state_path_that_is_relative_is_refused(self):
+        for key in ("db_path", "tokens_path", "enrol_path"):
+            for value in ("data/x", "x", "./x", "", "SENTINEL/x"):
+                self.refuse(f"{key}={value!r}", **{key: value})
+
+    def test_a_state_path_outside_state_dir_is_refused(self):
+        for key in ("db_path", "tokens_path", "enrol_path"):
+            for value in ("/var/lib/other/x", "/var/lib/ckapp2/x", "/var/lib/ckapp/../ckapp2/x", "/var/lib/x",
+                          "/srv/ckapp/x", "/tmp/SENTINEL/x", "/var/lib/ckapp/../../etc/x", "/"):
+                self.refuse(f"{key}={value!r}", **{key: value})
+
+    def test_a_web_dir_that_is_not_the_current_web_is_refused(self):
+        for value in ("web", "/srv/ckapp/web", "/srv/ckapp/current", "/srv/ckapp/current/web2", "/srv/other/current/web",
+                      "/srv/ckapp/releases/x/web", "/srv/ckapp/current/../current/web", "/var/lib/ckapp/web", ""):
+            self.refuse(f"web_dir={value!r}", web_dir=value)
+
+    def test_a_missing_web_dir_is_refused(self):
+        text = server_text().replace('web_dir = "/srv/ckapp/current/web"\n', "")
+        self.assertNotIn("web_dir", text)
+        with self.assertRaises(ValueError):
+            render.render(dict(TLS), server_config=self.server(text))
+
+    def test_a_bind_host_or_port_that_differs_is_refused(self):
+        self.refuse("host", bind_host="192.0.2.11")
+        self.refuse("host v6", bind_host="::1")
+        self.refuse("host loopback", bind_host="127.0.0.1")
+        self.refuse("port", port=8732)
+        self.refuse("port other", port=8787)
+        self.refuse("both", bind_host="192.0.2.11", port=8732)
+
+    def test_an_unreadable_or_invalid_server_config_is_refused(self):
+        for label, text in (("not toml", "this is = = not toml\n"), ("no keys", ""),
+                            ("bad host", server_text(bind_host="0.0.0.0"))):
+            with self.assertRaises((ValueError, OSError), msg=label):
+                render.render(dict(TLS), server_config=self.server(text))
+        with self.assertRaises((ValueError, OSError)):
+            render.render(dict(TLS), server_config=str(self.root / "absent.toml"))
+
+    def test_the_cli_accepts_a_matching_config_and_writes_the_golden_files(self):
+        res = self.run_cli(TLS, str(FIXTURES / "server-tls.toml"))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual((self.out / SERVICE).read_text(encoding="utf-8"), golden("tls.service"))
+        self.assertEqual((self.out / TRAEFIK).read_text(encoding="utf-8"), golden("tls.yml"))
+
+    def test_the_cli_refuses_a_mismatch_with_one_line_and_writes_nothing(self):
+        for label, text in (("relative", server_text(db_path="data/SENTINEL.sqlite")),
+                            ("outside", server_text(tokens_path="/var/lib/SENTINEL/t.json")),
+                            ("web", server_text(web_dir="/srv/SENTINEL/web")),
+                            ("host", server_text(bind_host="192.0.2.99")), ("port", server_text(port=9999))):
+            res = self.run_cli(TLS, self.server(text))
+            self.assertEqual(res.returncode, 2, (label, res.stderr))
+            self.assertEqual(len(res.stderr.strip().splitlines()), 1, (label, res.stderr))
+            self.assertNotIn("Traceback", res.stderr)
+            self.assertNotIn("SENTINEL", res.stderr + res.stdout)
+            self.assertFalse(self.out.exists() and any(self.out.rglob("*")), label)
+
+    def test_the_cli_refuses_a_missing_or_broken_server_config_without_a_traceback(self):
+        for path in (str(self.root / "absent.toml"), self.server("= = broken\n")):
+            res = self.run_cli(TLS, path)
+            self.assertEqual(res.returncode, 2, res.stderr)
+            self.assertNotIn("Traceback", res.stderr)
+            self.assertFalse(self.out.exists() and any(self.out.rglob("*")))
 
 
 class ShippedFilesTests(unittest.TestCase):

@@ -52,12 +52,28 @@ NOT_SHIPPED = {  # present in the repo, absent from the tarball
     "tests/test_x.py": b"# test\n",
     "tools/release.py": b"# tool\n",
     "docs/api-v1.md": b"# doc\n",
-    ".git/config": b"[core]\n",
     ".github/workflows/ci.yml": b"name: ci\n",
     ".gitignore": b"*.pyc\n",
 }
 DIRS = {"server", "server/ckapp", "server/ckapp/collect", "web", "schemas", "schemas/v1", "deploy", "deploy/templates"}
 EXPECTED = set(FILES) | DIRS
+
+
+GIT_ENV = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull, GIT_AUTHOR_NAME="t",
+               GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
+
+
+def git(repo, *args) -> str:
+    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True,
+                          env=GIT_ENV).stdout
+
+
+def commit_all(repo) -> None:
+    """Make repo a git repository (once) and commit everything not ignored: the release builds tracked files only."""
+    if not (Path(repo) / ".git").exists():
+        git(repo, "init", "-q")
+    git(repo, "add", "-A")
+    git(repo, "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "fixture")
 
 
 def make_repo(root, files=FILES, skip=NOT_SHIPPED) -> Path:
@@ -75,12 +91,14 @@ def make_repo(root, files=FILES, skip=NOT_SHIPPED) -> Path:
     return root
 
 
+@unittest.skipUnless(shutil.which("git"), "needs git")
 class ReleaseCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
         self.repo = make_repo(self.tmp / "repo")
+        commit_all(self.repo)
 
     def build(self, repo=None, out="out", version=VERSION):
         return release.build(repo or self.repo, self.tmp / out, version)
@@ -122,6 +140,7 @@ class ContentTests(ReleaseCase):
     def test_a_link_in_the_source_never_becomes_a_link_member(self):
         os.symlink("api.py", self.repo / "server/ckapp/alias.py")
         os.link(self.repo / "server/ckapp/api.py", self.repo / "server/ckapp/twin.py")
+        commit_all(self.repo)
         try:
             tarball, _ = self.build()
         except ValueError:
@@ -157,12 +176,14 @@ class DeterminismTests(ReleaseCase):
             shutil.copyfile(src, dst)
             dst.chmod(0o666)
             os.utime(dst, (1_800_000_000, 1_800_000_000))
+        commit_all(other)
         two, _ = self.build(repo=other, out="two")
         self.assertEqual(one.read_bytes(), two.read_bytes())
 
     def test_a_changed_file_changes_the_bytes(self):
         one, _ = self.build(out="one")
         (self.repo / "web/app.js").write_bytes(b"// changed\n")
+        commit_all(self.repo)
         two, _ = self.build(out="two")
         self.assertNotEqual(one.read_bytes(), two.read_bytes())
 
@@ -170,8 +191,66 @@ class DeterminismTests(ReleaseCase):
         one, _ = self.build(out="one")
         (self.repo / "README.md").write_bytes(b"# changed\n")
         (self.repo / "web/test/view.test.mjs").write_bytes(b"// changed\n")
+        commit_all(self.repo)
         two, _ = self.build(out="two")
         self.assertEqual(one.read_bytes(), two.read_bytes())
+
+
+class TrackedOnlyTests(ReleaseCase):
+    """F5: only git-tracked files are shipped. A build that refuses a tree with untracked files is
+    as safe as one that leaves them out, so each test accepts a ValueError."""
+
+    UNTRACKED = ("deploy/deploy.toml", "deploy/.DS_Store", ".DS_Store", "web/.DS_Store", "server/ckapp/scratch.py",
+                 "server/ckapp/collect/.DS_Store", "schemas/v1/draft.json", "deploy/templates/rendered.yml",
+                 "LICENSE.bak")
+
+    def plant(self):
+        for name in self.UNTRACKED:
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"host = \"real-host.invalid\"\n")
+
+    def test_untracked_files_are_not_shipped(self):
+        before, _ = self.build(out="before")
+        self.plant()
+        self.assertEqual(sorted(git(self.repo, "ls-files", "--others", "--exclude-standard").split()),
+                         sorted(n for n in self.UNTRACKED))
+        try:
+            after, _ = self.build(out="after")
+        except ValueError:
+            return
+        names = {m.name for m in self.members(after)}
+        self.assertEqual(names, EXPECTED)
+        for name in self.UNTRACKED:
+            self.assertNotIn(name, names)
+        self.assertEqual(before.read_bytes(), after.read_bytes())
+
+    def test_an_untracked_deploy_toml_never_reaches_the_tarball_bytes(self):
+        self.plant()
+        try:
+            tarball, _ = self.build()
+        except ValueError:
+            return
+        self.assertNotIn(b"real-host.invalid", gzip_bytes(tarball))
+
+    def test_a_tracked_file_added_later_is_shipped_once_committed(self):
+        path = self.repo / "deploy" / "templates" / "extra.tmpl"
+        path.write_bytes(b"x\n")
+        commit_all(self.repo)
+        tarball, _ = self.build()
+        self.assertIn("deploy/templates/extra.tmpl", {m.name for m in self.members(tarball)})
+
+    def test_an_ignored_file_is_not_shipped(self):
+        (self.repo / ".gitignore").write_bytes(b"*.pyc\nsecret.txt\n")
+        (self.repo / "deploy" / "secret.txt").write_bytes(b"s\n")
+        commit_all(self.repo)
+        tarball, _ = self.build()
+        self.assertNotIn("deploy/secret.txt", {m.name for m in self.members(tarball)})
+
+
+def gzip_bytes(tarball) -> bytes:
+    import gzip
+    return gzip.decompress(Path(tarball).read_bytes())
 
 
 class OutputTests(ReleaseCase):
@@ -236,6 +315,20 @@ class RealRepoTests(unittest.TestCase):
             self.assertFalse(name.endswith(".pyc"), name)
             self.assertFalse(name.startswith("web/test"), name)
             self.assertTrue(not name.startswith("server/") or name == "server" or name.startswith("server/ckapp"), name)
+
+
+@unittest.skipUnless(shutil.which("git") and (REPO / ".git").exists(), "needs git and a git checkout")
+class RealRepoTrackedTests(unittest.TestCase):
+    def test_every_shipped_file_is_tracked_by_git(self):
+        out = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z"], check=True, capture_output=True,
+                             env=GIT_ENV).stdout.decode("utf-8")
+        tracked = {n for n in out.split("\0") if n}
+        with tempfile.TemporaryDirectory() as tmp:
+            tarball, _ = release.build(REPO, tmp, "0.0.1")
+            with tarfile.open(tarball, "r:gz") as tar:
+                files = [m.name for m in tar.getmembers() if m.isreg()]
+        self.assertTrue(files)
+        self.assertEqual([n for n in files if n not in tracked], [])
 
 
 class EndToEndTests(ReleaseCase):

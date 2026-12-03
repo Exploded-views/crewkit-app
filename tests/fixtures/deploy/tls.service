@@ -5,6 +5,7 @@ Description=crewkit-app status API
 Type=simple
 WorkingDirectory=/srv/ckapp/current
 Environment=PYTHONPATH=/srv/ckapp/current/server
+Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStart=/usr/bin/python3 -m ckapp --config /srv/ckapp/status.toml
 Restart=on-failure
 RestartSec=5

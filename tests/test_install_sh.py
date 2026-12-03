@@ -362,6 +362,24 @@ class MemberTests(InstallCase):
     def test_a_fifo_member_is_refused(self):
         self.malicious("fifo", lambda tar: add_special(tar, "web/pipe", tarfile.FIFOTYPE))
 
+    def clean_refusal(self, label, extra):
+        rel = make_release(self.tmp / "m", extra=extra)
+        for apply in (True, False):
+            res = self.install(rel, apply=apply)
+            self.assertRefused(res, f"{label} apply={apply}")
+            self.assertNotIn("Traceback", res.stderr, label)
+            self.assertEqual(len(res.stderr.strip().splitlines()), 1, (label, res.stderr))
+        self.assertNothingInstalled(rel, label)
+        self.assertFalse((self.root / "releases").exists() and any((self.root / "releases").iterdir()), label)
+
+    def test_duplicate_names_and_file_directory_clashes_are_refused_with_one_line(self):
+        # F7: refused by the member check, never a Python traceback from the extractor.
+        self.clean_refusal("duplicate file", lambda tar: add_file(tar, "web/app.js", b"again\n"))
+        self.clean_refusal("duplicate dir", lambda tar: add_dir(tar, "web"))
+        self.clean_refusal("file then dir of the same name", lambda tar: add_dir(tar, "web/app.js"))
+        self.clean_refusal("dir then file of the same name", lambda tar: add_file(tar, "web", b"x\n"))
+        self.clean_refusal("member under a file", lambda tar: add_file(tar, "web/app.js/inner.txt", b"x\n"))
+
     def test_a_bad_member_after_many_good_ones_still_leaves_nothing_behind(self):
         files = {f"server/ckapp/m{n}.py": b"x\n" for n in range(40)}
         rel = make_release(self.tmp / "late", files=files, extra=lambda tar: add_special(tar, "zzz", tarfile.SYMTYPE, "/"))
@@ -402,9 +420,136 @@ class UsageTests(InstallCase):
         self.assertFalse(self.root.exists())
 
 
+@unittest.skipUnless(shutil.which("bash") and REAL_PYTHON, "needs bash and python3")
+class SwapTests(InstallCase):
+    """F2: the tarball is read once into a private copy. The python3 shim replaces the caller's
+    tarball with another file right after the first python3 call (the checksum). A script that
+    reopens the path afterwards would extract the replacement; the right result is the original."""
+
+    def setUp(self):
+        super().setUp()
+        self.marker = self.tmp / "swapped"
+
+    def arm(self, rel, replacement):
+        self.shim(self.tmp / "shim" / "python3", f'echo "python3 $*" >> "{self.log}"\n'
+                  f'"{REAL_PYTHON}" "$@"\nrc=$?\n'
+                  f'if [ ! -e "{self.marker}" ]; then : > "{self.marker}"; cp "{replacement}" "{rel.tarball}"; fi\n'
+                  f'exit $rc\n')
+
+    def check(self, label, replacement_release, escape=None):
+        rel = make_release(self.tmp / "r")
+        self.arm(rel, replacement_release.tarball)
+        res = self.install(rel, apply=True)
+        self.assertTrue(self.marker.exists(), label)
+        self.assertEqual(res.returncode, 0, (label, res.stderr))
+        self.assertEqual((self.release_dir(rel.sha) / "server/ckapp/__init__.py").read_bytes(), b"# one\n", label)
+        self.assertEqual((self.release_dir(rel.sha) / "web/app.js").read_bytes(), b"// one\n", label)
+        self.assertEqual(self.current(), os.path.realpath(self.release_dir(rel.sha)), label)
+        if escape is not None:
+            self.assertFalse(escape.exists(), label)
+
+    def test_a_tarball_swapped_for_other_content_after_the_checksum_is_never_extracted(self):
+        self.check("other content", make_release(self.tmp / "swap", OTHER))
+
+    def test_a_tarball_swapped_for_one_with_an_absolute_member_is_never_extracted(self):
+        escape = self.tmp / "escaped-swap.txt"
+        self.check("absolute member", make_release(self.tmp / "swap", extra=lambda tar: add_file(tar, str(escape), b"x")),
+                   escape)
+
+    def test_a_tarball_swapped_for_one_with_a_dot_dot_member_is_never_extracted(self):
+        self.check("dotdot member", make_release(self.tmp / "swap", extra=lambda tar: add_file(tar, "../escaped-up2.txt", b"x")),
+                   self.tmp / "escaped-up2.txt")
+
+
+@unittest.skipUnless(shutil.which("bash") and REAL_PYTHON, "needs bash and python3")
+class IsolationTests(InstallCase):
+    """F3: python3 runs isolated (-I): a module in the working directory or on PYTHONPATH is never imported."""
+
+    def plant(self):
+        plant = self.tmp / "plant"
+        plant.mkdir()
+        self.markers = {}
+        for name in ("hashlib", "tarfile", "re", "os", "shutil", "sys"):
+            marker = self.tmp / f"ran-{name}"
+            self.markers[name] = marker
+            (plant / f"{name}.py").write_text(f"open({str(marker)!r}, 'w').write('x')\nraise ImportError('planted')\n",
+                                              encoding="utf-8")
+        return plant
+
+    def run_from(self, rel, cwd, env_extra=None, apply=False):
+        args = ["--tarball", str(rel.tarball), "--sums", str(rel.sums), "--pin", rel.sha, "--root", str(self.root)]
+        if apply:
+            args.append("--apply")
+        return subprocess.run(["bash", str(INSTALL), *args], capture_output=True, text=True, timeout=60, cwd=cwd,
+                              env=dict(self.env, **(env_extra or {})))
+
+    def assertNothingRan(self, res):
+        self.assertEqual({n for n, m in self.markers.items() if m.exists()}, set(), res.stderr)
+
+    def test_a_module_in_the_working_directory_is_never_imported(self):
+        rel = make_release(self.tmp / "r")
+        plant = self.plant()
+        for apply in (False, True):
+            res = self.run_from(rel, plant, apply=apply)
+            self.assertNothingRan(res)
+            self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual((self.release_dir(rel.sha) / "web/app.js").read_bytes(), b"// one\n")
+
+    def test_pythonpath_is_ignored(self):
+        rel = make_release(self.tmp / "r")
+        plant = self.plant()
+        for apply in (False, True):
+            res = self.run_from(rel, self.tmp, {"PYTHONPATH": str(plant)}, apply=apply)
+            self.assertNothingRan(res)
+            self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_every_python3_call_is_isolated(self):
+        rel = make_release(self.tmp / "r")
+        self.assertEqual(self.install(rel, apply=True).returncode, 0)
+        self.assertEqual(self.rollback().returncode, 2)  # nothing to roll back to; it still calls python3
+        calls = re.findall(r"(?m)^python3 (\S+)", self.shim_log())
+        self.assertTrue(calls)
+        self.assertEqual(set(calls), {"-I"})
+
+
+@unittest.skipUnless(shutil.which("bash") and REAL_PYTHON, "needs bash and python3")
+class RootNormaliseTests(InstallCase):
+    def test_a_root_of_only_slashes_is_refused_like_slash(self):
+        # F6: a dry run would succeed (and print steps under "/") if the root were normalised to "/".
+        rel = make_release(self.tmp / "r")
+        for root in ("/", "//", "///", "////"):
+            res = self.install(rel, root=root)
+            self.assertRefused(res, root)
+            self.assertNotIn("dry run", res.stdout.lower(), root)
+            res = self.install(rel, root=root, apply=True)
+            self.assertRefused(res, root)
+        self.assertFalse(self.shim_log().count("os.replace"))
+
+    def test_a_trailing_slash_on_a_real_root_still_works(self):
+        rel = make_release(self.tmp / "r")
+        self.assertEqual(self.install(rel, apply=True, root=str(self.root) + "//").returncode, 0)
+        self.assertTrue((self.release_dir(rel.sha) / "web/app.js").is_file())
+
+
 class SourceTests(unittest.TestCase):
     def setUp(self):
         self.text = INSTALL.read_text(encoding="utf-8")
+
+    def test_the_caller_tarball_path_is_used_once_for_a_private_copy(self):
+        # F2: one read of the caller's path (the copy into a private temp dir); every later step names the copy.
+        code = [line for line in self.text.splitlines() if not line.lstrip().startswith("#")]
+        self.assertTrue(any("mktemp -d" in line for line in code), "no private temp dir")
+        uses = [line for line in code if re.search(r"\$\{?tarball\b", line)
+                and not re.search(r'-n "\$tarball"|basename|\$tarball\$sums\$pin', line)]
+        self.assertEqual(len(uses), 1, uses)
+
+    def test_python3_is_always_run_isolated(self):
+        code = [line for line in self.text.splitlines() if not line.lstrip().startswith("#")]
+        calls = [line for line in code if re.search(r"\bpython3\b", line) and "command -v" not in line
+                 and not re.search(r"\becho\b|\bdie\b|\bprintf\b", line)]
+        self.assertTrue(calls)
+        for line in calls:
+            self.assertRegex(line, r"python3 -I\b", line)
 
     def test_the_script_is_strict_bash_and_refuses_root(self):
         self.assertTrue(self.text.startswith("#!/usr/bin/env bash"))
