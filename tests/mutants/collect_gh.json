@@ -1,0 +1,131 @@
+{
+  "target": "server/ckapp/collect/gh.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_collect_gh"
+  ],
+  "mutants": [
+    {
+      "name": "owner_login mapping inverted",
+      "old": "if login.casefold() == owner]",
+      "new": "if login.casefold() != owner]"
+    },
+    {
+      "name": "CLOSED as merged",
+      "old": "_STATES = {\"OPEN\": \"open\", \"MERGED\": \"merged\"}",
+      "new": "_STATES = {\"OPEN\": \"open\", \"MERGED\": \"merged\", \"CLOSED\": \"merged\"}"
+    },
+    {
+      "name": "merge window days",
+      "old": "MERGED_DAYS = 8",
+      "new": "MERGED_DAYS = 7"
+    },
+    {
+      "name": "token in error",
+      "old": "raise GhError(\"github request failed\") from None",
+      "new": "raise GhError(f\"github request failed {token}\") from None"
+    },
+    {
+      "name": "transport error chained",
+      "old": "raise GhError(\"github request failed\") from None",
+      "new": "raise GhError(\"github request failed\")"
+    },
+    {
+      "name": "errors ignored in fetch",
+      "old": "if not isinstance(response, dict) or response.get(\"errors\"):",
+      "new": "if not isinstance(response, dict):"
+    },
+    {
+      "name": "errors ignored in to_prs",
+      "old": "    if response.get(\"errors\"):\n        raise GhError(\"github returned an error\")\n    try:",
+      "new": "    try:"
+    },
+    {
+      "name": "dedupe removed",
+      "old": "    unique = {(pr[\"repo\"], pr[\"number\"]): pr for pr in prs}\n    return [unique[key] for key in sorted(unique)]",
+      "new": "    return sorted(prs, key=lambda pr: (pr[\"repo\"], pr[\"number\"]))"
+    },
+    {
+      "name": "not sorted",
+      "old": "for key in sorted(unique)]",
+      "new": "for key in unique]"
+    },
+    {
+      "name": "null body kept",
+      "old": "\"body\": node[\"body\"] or \"\",",
+      "new": "\"body\": node[\"body\"],"
+    },
+    {
+      "name": "bearer prefix dropped",
+      "old": "\"Authorization\": f\"Bearer {token}\",",
+      "new": "\"Authorization\": token,"
+    },
+    {
+      "name": "every client's orgs queried",
+      "old": "    client = portfolio.clients.get(fold.DEFAULT_CLIENT)\n    return sorted(set(client.orgs)) if client else []",
+      "new": "    return sorted({org for client in portfolio.clients.values() for org in client.orgs})"
+    },
+    {
+      "name": "absent default client not handled",
+      "old": "if client else []",
+      "new": "if True else []"
+    },
+    {
+      "name": "redirect followed",
+      "old": "raise urllib.error.HTTPError(req.full_url, code, \"redirect refused\", headers, fp)",
+      "new": "return super().redirect_request(req, fp, code, msg, headers, newurl)"
+    },
+    {
+      "name": "default opener allows redirects",
+      "old": "OPENER = urllib.request.build_opener(_NoRedirect)",
+      "new": "OPENER = urllib.request.build_opener()"
+    },
+    {
+      "name": "transport bypasses the no-redirect opener",
+      "old": "with OPENER.open(request, timeout=30) as response:",
+      "new": "with urllib.request.urlopen(request, timeout=30) as response:"
+    },
+    {
+      "name": "issueCount check dropped",
+      "old": "if _over_one_page(response):",
+      "new": "if False:"
+    },
+    {
+      "name": "issueCount limit off by one",
+      "old": "return any(count > PAGE_SIZE for count in counts)",
+      "new": "return any(count > PAGE_SIZE + 1 for count in counts)"
+    },
+    {
+      "name": "issueCount of merged ignored",
+      "old": "counts = [response[\"data\"][alias][\"issueCount\"] for alias in (\"open\", \"merged\")]",
+      "new": "counts = [response[\"data\"][alias][\"issueCount\"] for alias in (\"open\",)]"
+    },
+    {
+      "name": "page size constant raised",
+      "old": "PAGE_SIZE = 100",
+      "new": "PAGE_SIZE = 1000"
+    },
+    {
+      "name": "owner login not casefolded",
+      "old": "owner = owner_login.casefold()",
+      "new": "owner = owner_login"
+    },
+    {
+      "name": "reviewer login not casefolded",
+      "old": "if login.casefold() == owner]",
+      "new": "if login == owner]"
+    },
+    {
+      "name": "non-integer issueCount accepted",
+      "old": "    if not all(type(count) is int for count in counts):\n        raise GhError(\"unexpected github response\")\n",
+      "new": ""
+    },
+    {
+      "name": "missing issueCount passes the cap",
+      "old": "    except (KeyError, TypeError):\n        raise GhError(\"unexpected github response\") from None\n    if not all",
+      "new": "    except (KeyError, TypeError):\n        return False\n    if not all"
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "target": "server/ckapp/collect/portfolio.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_collect_portfolio"
+  ],
+  "mutants": [
+    {
+      "name": "walled client may be open or titles",
+      "old": "if walled and containment != \"counts\":",
+      "new": "if False:"
+    },
+    {
+      "name": "orgs on a walled client allowed",
+      "old": "if walled and orgs:",
+      "new": "if False:"
+    },
+    {
+      "name": "codename refusal removed",
+      "old": "if CODENAME.fullmatch(name) is None:",
+      "new": "if False:"
+    },
+    {
+      "name": "codename regex match instead of fullmatch",
+      "old": "CODENAME.fullmatch(name) is None",
+      "new": "CODENAME.match(name) is None"
+    },
+    {
+      "name": "lane naming an unknown client allowed",
+      "old": "if not isinstance(client, str) or client not in clients:",
+      "new": "if not isinstance(client, str):"
+    },
+    {
+      "name": "walled defaults to true",
+      "old": "entry.get(\"walled\", False)",
+      "new": "entry.get(\"walled\", True)"
+    },
+    {
+      "name": "unknown containment accepted",
+      "old": "if containment not in model.CONTAINMENTS:",
+      "new": "if False:"
+    },
+    {
+      "name": "walled type not checked",
+      "old": "if not isinstance(walled, bool):",
+      "new": "if False:"
+    },
+    {
+      "name": "missing table not refused",
+      "old": "if not isinstance(value, dict):",
+      "new": "if False:"
+    },
+    {
+      "name": "orgs allowed on any client",
+      "old": "if orgs and name != fold.DEFAULT_CLIENT:",
+      "new": "if False:"
+    },
+    {
+      "name": "orgs allowed on any open client without the default client",
+      "old": "if orgs and name != fold.DEFAULT_CLIENT:",
+      "new": "if orgs and containment != \"open\":"
+    },
+    {
+      "name": "ingest url scheme not checked",
+      "old": "if parts.scheme != \"https\" and not (parts.scheme == \"http\" and parts.hostname in LOOPBACK):",
+      "new": "if parts.scheme not in (\"http\", \"https\"):"
+    },
+    {
+      "name": "plain http allowed for any host",
+      "old": "(parts.scheme == \"http\" and parts.hostname in LOOPBACK)",
+      "new": "(parts.scheme == \"http\")"
+    },
+    {
+      "name": "loopback host matched by substring",
+      "old": "parts.hostname in LOOPBACK",
+      "new": "\"127.0.0.1\" in url"
+    },
+    {
+      "name": "ipv6 loopback refused",
+      "old": "frozenset({\"127.0.0.1\", \"::1\", \"localhost\"})",
+      "new": "frozenset({\"127.0.0.1\", \"localhost\"})"
+    },
+    {
+      "name": "ingest url not checked",
+      "old": "ingest_url=_ingest_url(ingest),",
+      "new": "ingest_url=_text(ingest, \"url\"),"
+    }
+  ]
+}

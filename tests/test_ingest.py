@@ -2,7 +2,6 @@ import copy
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 try:
     from . import helpers_api as A
@@ -140,13 +139,12 @@ class IngestTests(unittest.TestCase):
         self.assertEqual(self.post("client-a", walled), (422, problems.UNPROCESSABLE))
         self.assert_unchanged("client-a")
 
-    def test_stale_seq_found_inside_the_store_is_409(self):
-        # Simulates the race: last_seq read an old value, then another ingest committed.
+    def test_replayed_seq_is_409(self):
+        # The seq check lives inside the store's transaction; a plain replay hits it.
         self.assertEqual(self.post("ev", self.ev_feed(seq=5))[0], 204)
-        with mock.patch.object(self.store, "last_seq", return_value=None):
-            for seq in (5, 3):
-                self.assertEqual(self.post("ev", self.ev_feed(seq=seq)),
-                                 (409, problems.CONFLICT), seq)
+        for seq in (5, 3):
+            self.assertEqual(self.post("ev", self.ev_feed(seq=seq)),
+                             (409, problems.CONFLICT), seq)
         self.assertEqual(self.store.last_seq("ev", "outbox"), 5)
 
     def test_wall_checks_run_before_seq_check(self):

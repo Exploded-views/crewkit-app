@@ -1,0 +1,221 @@
+{
+  "ev": {
+    "schema": "crewkit.owner.feed/v1",
+    "generated_at": "2026-12-02T12:00:00Z",
+    "source": "hub",
+    "seq": 1796212800,
+    "collected_at": "2026-12-02T12:00:00Z",
+    "items": [
+      {
+        "class": null,
+        "url": null,
+        "sources": [
+          "ob:el-101"
+        ],
+        "needs_owner": true,
+        "due": "2026-12-01T10:15:00Z",
+        "state": "open",
+        "closed_at": null,
+        "closed_by": null,
+        "closed_by_source": null,
+        "id": "ob:el-101",
+        "client": "ev",
+        "project": "ev/crewkit-app",
+        "kind": "owner_ask",
+        "title": "choose retry policy for the sync job",
+        "opened_at": "2026-12-01T09:30:00Z",
+        "waiting_since": "2026-12-01T09:30:00Z"
+      },
+      {
+        "class": null,
+        "url": null,
+        "sources": [
+          "ob:el-102"
+        ],
+        "needs_owner": false,
+        "due": "2026-12-01T11:30:00Z",
+        "state": "closed",
+        "closed_at": "2026-12-02T12:00:00Z",
+        "closed_by": "revoke",
+        "closed_by_source": "outbox",
+        "id": "ob:el-102",
+        "client": "ev",
+        "project": "ev/general",
+        "kind": "owner_ask",
+        "title": "rename the export flag",
+        "opened_at": "2026-12-01T10:00:00Z",
+        "waiting_since": "2026-12-01T10:00:00Z"
+      },
+      {
+        "class": "G",
+        "url": "https://github.com/example-org/crewkit-app/pull/17",
+        "sources": [
+          "gh:example-org/crewkit-app#17"
+        ],
+        "needs_owner": false,
+        "due": null,
+        "state": "closed",
+        "closed_at": "2026-12-01T13:00:00Z",
+        "closed_by": "merged",
+        "closed_by_source": "github",
+        "id": "gh:example-org/crewkit-app#17",
+        "client": "ev",
+        "project": "ev/crewkit-app",
+        "kind": "land_ask",
+        "title": "LAND ASK: bump tooling",
+        "opened_at": "2026-12-01T12:00:00Z",
+        "waiting_since": "2026-12-01T12:00:00Z"
+      },
+      {
+        "class": "G",
+        "url": "https://github.com/example-org/crewkit-app/pull/12",
+        "sources": [
+          "gh:example-org/crewkit-app#12",
+          "ob:el-103"
+        ],
+        "needs_owner": true,
+        "due": "2026-12-02T09:00:00Z",
+        "state": "open",
+        "closed_at": null,
+        "closed_by": null,
+        "closed_by_source": null,
+        "id": "gh:example-org/crewkit-app#12",
+        "client": "ev",
+        "project": "ev/crewkit-app",
+        "kind": "land_ask",
+        "title": "feat: sync retry policy",
+        "opened_at": "2026-12-01T21:00:00Z",
+        "waiting_since": "2026-12-01T21:00:00Z"
+      },
+      {
+        "class": "G",
+        "url": "https://github.com/example-org/crewkit-app/pull/16",
+        "sources": [
+          "gh:example-org/crewkit-app#16"
+        ],
+        "needs_owner": true,
+        "due": null,
+        "state": "open",
+        "closed_at": null,
+        "closed_by": null,
+        "closed_by_source": null,
+        "id": "gh:example-org/crewkit-app#16",
+        "client": "ev",
+        "project": "ev/crewkit-app",
+        "kind": "land_ask",
+        "title": "LAND ASK: add status route",
+        "opened_at": "2026-12-02T06:00:00Z",
+        "waiting_since": "2026-12-02T06:00:00Z"
+      },
+      {
+        "class": null,
+        "url": null,
+        "sources": [
+          "ob:em-101"
+        ],
+        "needs_owner": true,
+        "due": "2026-12-02T10:00:00Z",
+        "state": "open",
+        "closed_at": null,
+        "closed_by": null,
+        "closed_by_source": null,
+        "id": "ob:em-101",
+        "client": "ev",
+        "project": "ev/general",
+        "kind": "owner_ask",
+        "title": "pick the release channel",
+        "opened_at": "2026-12-02T09:00:00Z",
+        "waiting_since": "2026-12-02T09:00:00Z"
+      },
+      {
+        "class": null,
+        "url": "https://github.com/example-org/crewkit-app/pull/14",
+        "sources": [
+          "gh:example-org/crewkit-app#14"
+        ],
+        "needs_owner": true,
+        "due": null,
+        "state": "open",
+        "closed_at": null,
+        "closed_by": null,
+        "closed_by_source": null,
+        "id": "gh:example-org/crewkit-app#14",
+        "client": "ev",
+        "project": "ev/crewkit-app",
+        "kind": "review",
+        "title": "refactor: split fold module",
+        "opened_at": "2026-12-02T10:00:00Z",
+        "waiting_since": "2026-12-02T10:00:00Z"
+      }
+    ],
+    "counts": [
+      {
+        "client": "ev",
+        "open": 5
+      }
+    ]
+  },
+  "client-a": {
+    "schema": "crewkit.owner.feed/v1",
+    "generated_at": "2026-12-02T12:00:00Z",
+    "source": "hub",
+    "seq": 1796212800,
+    "collected_at": "2026-12-02T12:00:00Z",
+    "items": [],
+    "counts": [
+      {
+        "client": "client-a",
+        "open": 2
+      }
+    ]
+  },
+  "client-b": {
+    "schema": "crewkit.owner.feed/v1",
+    "generated_at": "2026-12-02T12:00:00Z",
+    "source": "hub",
+    "seq": 1796212800,
+    "collected_at": "2026-12-02T12:00:00Z",
+    "items": [],
+    "counts": [
+      {
+        "client": "client-b",
+        "open": 1
+      }
+    ]
+  },
+  "unattributed": {
+    "schema": "crewkit.owner.feed/v1",
+    "generated_at": "2026-12-02T12:00:00Z",
+    "source": "hub",
+    "seq": 1796212800,
+    "collected_at": "2026-12-02T12:00:00Z",
+    "items": [
+      {
+        "class": null,
+        "url": null,
+        "sources": [
+          "ob:hx-103"
+        ],
+        "needs_owner": true,
+        "due": "2026-12-02T09:30:00Z",
+        "state": "open",
+        "closed_at": null,
+        "closed_by": null,
+        "closed_by_source": null,
+        "id": "ob:hx-103",
+        "client": "unattributed",
+        "project": null,
+        "kind": "owner_ask",
+        "title": null,
+        "opened_at": "2026-12-02T08:05:00Z",
+        "waiting_since": "2026-12-02T08:05:00Z"
+      }
+    ],
+    "counts": [
+      {
+        "client": "unattributed",
+        "open": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "target": "server/ckapp/collect/feeds.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_collect_feeds"
+  ],
+  "mutants": [
+    {
+      "name": "check skipped",
+      "old": "        check(built[client], client, levels[client])",
+      "new": "        pass"
+    },
+    {
+      "name": "contract not validated",
+      "old": "        contract.validate(feed, \"feed\")",
+      "new": "        pass"
+    },
+    {
+      "name": "stamps not checked",
+      "old": "    _check_stamps(feed)\n",
+      "new": ""
+    },
+    {
+      "name": "counts client allowed items",
+      "old": "levels = {**portfolio.containment, UNATTRIBUTED: UNATTRIBUTED_LEVEL}",
+      "new": "levels = {**dict.fromkeys(portfolio.containment, \"open\"), UNATTRIBUTED: UNATTRIBUTED_LEVEL}"
+    },
+    {
+      "name": "seq from a counter",
+      "old": "\"seq\": int(now.timestamp()),",
+      "new": "\"seq\": 1,"
+    },
+    {
+      "name": "generated_at format loosened",
+      "old": "stamp = stamps.format_utc(now)",
+      "new": "stamp = now.strftime(\"%Y-%m-%dT%H:%MZ\")"
+    },
+    {
+      "name": "unattributed text kept",
+      "old": "if client == UNATTRIBUTED and any(",
+      "new": "if False and any("
+    },
+    {
+      "name": "titles url kept",
+      "old": "if level == \"titles\" and any(",
+      "new": "if False and any("
+    },
+    {
+      "name": "counts level takes items",
+      "old": "if level == \"counts\" and items:",
+      "new": "if False:"
+    },
+    {
+      "name": "counts row omitted at zero",
+      "old": "\"counts\": [{\"client\": client, \"open\": counts.get(client, 0)}],",
+      "new": "\"counts\": [{\"client\": client, \"open\": counts[client]}] if client in counts else [],"
+    },
+    {
+      "name": "rows for another client allowed",
+      "old": "if any(row[\"client\"] != client for row in (*items, *counts)):",
+      "new": "if any(row[\"client\"] != client for row in counts):"
+    },
+    {
+      "name": "negative open allowed",
+      "old": "if len(counts) > 1 or any(row[\"open\"] < 0 for row in counts):",
+      "new": "if len(counts) > 1:"
+    },
+    {
+      "name": "duplicate ids allowed",
+      "old": "if len(set(ids)) != len(ids):",
+      "new": "if False:"
+    },
+    {
+      "name": "unconfigured client allowed",
+      "old": "if {item.client for item in items} - set(levels):",
+      "new": "if False:"
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "data": {
+    "open": {
+      "issueCount": 4,
+      "nodes": [
+        {
+          "repository": {
+            "nameWithOwner": "example-org/crewkit-app"
+          },
+          "number": 12,
+          "title": "feat: sync retry policy",
+          "body": "Adds retry policy.",
+          "state": "OPEN",
+          "createdAt": "2026-12-01T20:00:00Z",
+          "mergedAt": null,
+          "reviewRequests": {
+            "nodes": []
+          }
+        },
+        {
+          "repository": {
+            "nameWithOwner": "example-org/crewkit-app"
+          },
+          "number": 14,
+          "title": "refactor: split fold module",
+          "body": "",
+          "state": "OPEN",
+          "createdAt": "2026-12-02T10:00:00Z",
+          "mergedAt": null,
+          "reviewRequests": {
+            "nodes": [
+              {
+                "requestedReviewer": {
+                  "login": "example-owner"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "repository": {
+            "nameWithOwner": "example-org/crewkit-app"
+          },
+          "number": 15,
+          "title": "docs: tidy readme",
+          "body": "",
+          "state": "OPEN",
+          "createdAt": "2026-12-02T05:00:00Z",
+          "mergedAt": null,
+          "reviewRequests": {
+            "nodes": [
+              {
+                "requestedReviewer": {
+                  "login": "peer-reviewer"
+                }
+              },
+              {
+                "requestedReviewer": {}
+              }
+            ]
+          }
+        },
+        {
+          "repository": {
+            "nameWithOwner": "example-org/crewkit-app"
+          },
+          "number": 16,
+          "title": "LAND ASK: add status route",
+          "body": "Lands the status route.",
+          "state": "OPEN",
+          "createdAt": "2026-12-02T06:00:00Z",
+          "mergedAt": null,
+          "reviewRequests": {
+            "nodes": []
+          }
+        }
+      ]
+    },
+    "merged": {
+      "issueCount": 2,
+      "nodes": [
+        {
+          "repository": {
+            "nameWithOwner": "example-org/crewkit-app"
+          },
+          "number": 13,
+          "title": "feat: export command",
+          "body": null,
+          "state": "MERGED",
+          "createdAt": "2026-12-01T14:00:00Z",
+          "mergedAt": "2026-12-02T07:30:00Z",
+          "reviewRequests": {
+            "nodes": []
+          }
+        },
+        {
+          "repository": {
+            "nameWithOwner": "example-org/crewkit-app"
+          },
+          "number": 17,
+          "title": "LAND ASK: bump tooling",
+          "body": "",
+          "state": "MERGED",
+          "createdAt": "2026-12-01T12:00:00Z",
+          "mergedAt": "2026-12-01T13:00:00Z",
+          "reviewRequests": {
+            "nodes": []
+          }
+        }
+      ]
+    }
+  }
+}

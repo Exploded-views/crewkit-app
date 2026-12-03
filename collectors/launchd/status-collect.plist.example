@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Placeholders: __PYTHON__ (a Python 3.12+ interpreter), __PORTFOLIO__ (portfolio TOML path), __REPO__ (repo checkout), __STATE__ (state dir). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>example.crewkit.status-collect</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__PYTHON__</string>
+    <string>-m</string>
+    <string>ckapp.collect.run</string>
+    <string>--portfolio</string>
+    <string>__PORTFOLIO__</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__REPO__/server</string>
+  <key>StartInterval</key>
+  <integer>900</integer>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>__STATE__/collect.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>__STATE__/collect.err.log</string>
+</dict>
+</plist>

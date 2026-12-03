@@ -1,0 +1,38 @@
+{
+  "target": "server/ckapp/stamps.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_ingest",
+    "tests.test_api",
+    "tests.test_canary"
+  ],
+  "mutants": [
+    {
+      "name": "shape check removed",
+      "old": "    if SHAPE.fullmatch(text) is None:",
+      "new": "    if False:"
+    },
+    {
+      "name": "shape refusal not raised",
+      "old": "        raise ValueError(\"not a UTC timestamp\")",
+      "new": "        pass"
+    },
+    {
+      "name": "date and hour padding loosened",
+      "old": "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:",
+      "new": "[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}T[0-9]{1,2}:"
+    },
+    {
+      "name": "shape matches case-insensitively",
+      "old": "[0-9]{2}Z\")",
+      "new": "[0-9]{2}Z\", re.IGNORECASE)"
+    },
+    {
+      "name": "format drops the Z",
+      "old": "FORMAT = \"%Y-%m-%dT%H:%M:%SZ\"",
+      "new": "FORMAT = \"%Y-%m-%dT%H:%M:%S\""
+    }
+  ]
+}
