@@ -1,25 +1,23 @@
-"""Hub-owned state: cursors, a cache of valid outbox lines, first-seen stamps.
+"""Hub-owned state: one file per outbox (cursor and cache of valid lines), first-seen stamps.
 
-Layout under the state dir (mode 0700): cursors.json {path: {inode, offset}}, first_seen.json
-{item_id: "YYYY-MM-DDTHH:MM:SSZ"}, lines/<key>.jsonl (mode 0700 dir; the key is a name the caller picks). Files are mode 0600.
-Each record in a lines file is one JSON string (the raw line), and only lines for which
-envelope.parse(line) is not None are ever stored. Every write is atomic: a temp file in the same
-directory, then os.replace; a failed write leaves the old file and no stray temp file.
+Layout under the state dir (mode 0700): first_seen.json {item_id: "YYYY-MM-DDTHH:MM:SSZ"} and
+lines/<sha256(outbox path relative to the root)>.json (mode 0700 dir) holding
+{"cursor": {inode, offset}, "lines": [raw line, ...]}. The cursor and the lines of an outbox
+move together in one write, and a missing or unreadable file means "read that outbox from the
+start". Files are mode 0600. Every write is atomic: a temp file in the same directory, then
+os.replace; a failed write leaves the old file and no stray temp file.
 The source tree (the outbox root) is never a write target.
 """
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
-import re
 import tempfile
-
-from .. import envelope
 
 #: Mode of the state dir and its lines dir. Files come from mkstemp, which makes them 0600.
 DIR_MODE = 0o700
-_OWNER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
 def _inside(path: str, root: str) -> bool:
@@ -28,7 +26,7 @@ def _inside(path: str, root: str) -> bool:
 
 
 class UnsafePath(ValueError):
-    """A state or write path that is under the outbox root, outside the state dir, or an unsafe name."""
+    """A state or write path that is under the outbox root, outside the state dir, or a symlinked lines dir."""
 
 
 class ReadOnly(RuntimeError):
@@ -41,7 +39,7 @@ class State:
     Construction creates the directory (0700, tightened if it already exists) unless readonly is
     true, in which case nothing is created and reads of missing files give empty results.
     It raises UnsafePath when the resolved (symlinks followed) state dir is the outbox root or
-    inside it, or when the lines dir is a symlink (it must be its own real path). An owner name must match [A-Za-z0-9][A-Za-z0-9._-]* without "..", else UnsafePath.
+    inside it, or when the lines dir is a symlink (it must be its own real path).
     """
 
     def __init__(self, directory: str, outbox_root: str, *, readonly: bool = False):
@@ -63,33 +61,24 @@ class State:
         os.makedirs(path, mode=DIR_MODE, exist_ok=True)
         os.chmod(path, DIR_MODE)
 
-    def cursors(self) -> dict[str, dict]:
-        """{outbox path: cursor}; {} when nothing is saved."""
-        return self._load("cursors.json")
+    def load_outbox(self, relpath: str) -> tuple[dict | None, list[str]]:
+        """The saved (cursor, valid raw lines) of the outbox at relpath; (None, []) when the file
+        is missing or unreadable, which makes the caller read that outbox again from offset 0."""
+        try:
+            saved = json.loads(self._read(self._outbox_file(relpath)))
+            cursor, lines = saved["cursor"], saved["lines"]
+            if (isinstance(cursor, dict) and isinstance(cursor["inode"], int)
+                    and isinstance(cursor["offset"], int)
+                    and isinstance(lines, list) and all(isinstance(text, str) for text in lines)):
+                return cursor, lines
+        except (ValueError, KeyError, TypeError):
+            pass
+        return None, []
 
-    def save_cursors(self, cursors: dict[str, dict]) -> None:
-        self._save("cursors.json", cursors)
-
-    def lines(self, owner: str) -> list[str]:
-        """The cached raw lines for an outbox owner, oldest first; [] when none."""
-        raw = self._read(self._owner_file(owner))
-        return [json.loads(record) for record in raw.splitlines() if record]
-
-    def append_lines(self, owner: str, lines: list[str]) -> int:
-        """Append the lines that envelope.parse accepts; return how many were stored."""
-        path = self._owner_file(owner)
-        valid = [text for text in lines if envelope.parse(text) is not None]
-        if valid:
-            records = "".join(json.dumps(text) + "\n" for text in valid)
-            self.write_atomic(path, self._read(path) + records.encode("utf-8"))
-        return len(valid)
-
-    def drop_lines(self, owner: str) -> None:
-        """Remove the owner's cache (an outbox reset)."""
-        path = self._owner_file(owner)
-        self._require_writable()
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(path)
+    def save_outbox(self, relpath: str, cursor: dict, lines: list[str]) -> None:
+        """Save the cursor and the lines of one outbox together, in one atomic write."""
+        data = json.dumps({"cursor": cursor, "lines": lines}, sort_keys=True)
+        self.write_atomic(self._outbox_file(relpath), data.encode("utf-8"))
 
     def first_seen(self) -> dict[str, str]:
         return self._load("first_seen.json")
@@ -123,10 +112,9 @@ class State:
         if self._readonly:
             raise ReadOnly("the state is read-only")
 
-    def _owner_file(self, owner: str) -> str:
-        if _OWNER.fullmatch(owner) is None or ".." in owner:
-            raise UnsafePath("unsafe outbox owner name")
-        return os.path.join(self._lines, owner + ".jsonl")
+    def _outbox_file(self, relpath: str) -> str:
+        """lines/<sha256 of the outbox path relative to the root>.json: no two outboxes share one."""
+        return os.path.join(self._lines, hashlib.sha256(relpath.encode("utf-8")).hexdigest() + ".json")
 
     def _read(self, path: str) -> bytes:
         try:

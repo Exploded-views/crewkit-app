@@ -1,9 +1,10 @@
 """The collector CLI: python3 -m ckapp.collect.run --portfolio PATH [--dry-run].
 
-Steps: load the portfolio; for each outbox (outbox.scan) read the new lines, append the
-valid ones to the cache (dropping the cache first when read_new reports a reset); parse the
-cached lines; fetch GitHub per org in gh.orgs_to_query; add every new item id to first_seen (value is
-now); fold; feeds.build; POST each feed to <ingest.url>?client=<client> with the ingest token
+Steps: load the portfolio; for each outbox (outbox.scan, bound to its owner's crew dir) read the
+new lines and add the valid ones to that outbox's cache (rebuilt from the start when read_new
+reports a reset or the state file is lost); once every outbox is read, save each outbox's
+cursor and cache together in one atomic file; parse the cached lines; fetch GitHub per
+org in gh.orgs_to_query; add every new item id to first_seen (value is now); fold; feeds.build; POST each feed to <ingest.url>?client=<client> with the ingest token
 as a Bearer header and Content-Type application/json; a redirect is never followed (it counts as
 a failure). 204 is ok, 409 is stale (logged, not a failure), anything else is a failure. Any
 other failure before the POSTs (portfolio, token, GitHub, feed, state) aborts before any POST,
@@ -13,6 +14,8 @@ argparse errors exit 2.
 Log lines (the log callable, default stderr) carry codenames, statuses and counts only:
 "post client=<codename> status=<int> items=<n> open=<n>", with " stale" appended for 409;
 "skipped duplicate_owners=<n>" when outboxes were skipped for sharing an owner name (n > 0);
+"skipped unbound=<n>" when outbox files were ignored for not being an owner's file in its bound
+crew dir (n > 0);
 "abort error=<TypeName>". Never titles, bodies, org names, paths of outbox files or tokens.
 
 --dry-run does the same reading and folding but writes nothing (not even the state dir) and
@@ -24,7 +27,6 @@ Modules are used through their module names (gh.fetch, feeds.build, ...) so test
 from __future__ import annotations
 
 import argparse
-import hashlib
 import http.client
 import json
 import os
@@ -98,7 +100,7 @@ def _build(port: portfolio.Portfolio, now: datetime, transport: Callable, dry_ru
            log: Callable[[str], None]) -> dict[str, dict]:
     """Read the outboxes and GitHub, fold, and build every feed. Writes state unless dry_run."""
     state = State(port.state_dir, port.outbox_root, readonly=dry_run)
-    lines = _read_outboxes(state, port.outbox_root, dry_run, log)
+    lines = _read_outboxes(state, port.outbox_root, port.owners, dry_run, log)
     prs = _fetch_prs(port, transport, now)
     first_seen = state.first_seen()
     items = fold.fold(lines, prs, dict(first_seen), stamps.format_utc(now), port.lanes, port.walled,
@@ -108,41 +110,35 @@ def _build(port: portfolio.Portfolio, now: datetime, transport: Callable, dry_ru
     return feeds.build(items, port, now)
 
 
-def _read_outboxes(state: State, root: str, dry_run: bool,
+def _read_outboxes(state: State, root: str, owners: dict[str, str], dry_run: bool,
                    log: Callable[[str], None]) -> list[tuple[str, envelope.Line]]:
     """Every cached and newly read valid line, as (outbox owner, Line).
 
     Every outbox is read before anything is written, so a failure part way (UnsafeOutbox, say)
-    leaves the caches and cursors as they were. Then, unless dry_run, the caches and the cursors
-    are saved. An outbox with no saved cursor, or one that was reset, is read from the start and
-    its cache is rebuilt, so a lost cursor file never duplicates cached lines.
+    leaves every state file as it was. Then, unless dry_run, each outbox gets one atomic write of
+    its cursor and lines together. An outbox with no readable state file, or one that was
+    reset, is read from the start and its cache is rebuilt, so a lost file never duplicates
+    cached lines.
     """
-    found, duplicates = outbox.scan(root)
-    if duplicates:
-        log(f"skipped duplicate_owners={duplicates}")
-    cursors = state.cursors()
-    reads = [_read_one(state, root, owner, path, cursors) for owner, path in found]
+    found, duplicates, unbound = outbox.scan(root, owners)
+    for name, count in (("duplicate_owners", duplicates), ("unbound", unbound)):
+        if count:
+            log(f"skipped {name}={count}")
+    reads = [_read_one(state, root, owner, path) for owner, path in found]
     if not dry_run:
-        for _, key, restart, fresh, _ in reads:
-            if restart:
-                state.drop_lines(key)
-            state.append_lines(key, fresh)
-        state.save_cursors(cursors)
-    return [(owner, envelope.parse(text)) for owner, _, _, fresh, kept in reads for text in kept + fresh]
+        for _, relpath, cursor, lines in reads:
+            state.save_outbox(relpath, cursor, lines)
+    return [(owner, envelope.parse(text)) for owner, _, _, lines in reads for text in lines]
 
 
-def _read_one(state: State, root: str, owner: str, path: str, cursors: dict) -> tuple:
-    """(owner, cache key, restart, fresh valid lines, kept cached lines) for one outbox.
-
-    The cache key is the sha256 of the outbox path relative to the root, so two outboxes never
-    share one. cursors is updated in place; nothing is written here.
-    """
-    key = hashlib.sha256(os.path.relpath(path, root).encode("utf-8")).hexdigest()
-    cursor = cursors.get(path)
-    new, cursors[path], reset = outbox.read_new(path, cursor)
-    restart = reset or cursor is None
+def _read_one(state: State, root: str, owner: str, path: str) -> tuple:
+    """(owner, relpath, new cursor, all valid lines) for one outbox; nothing is written."""
+    relpath = os.path.relpath(path, root)
+    cursor, cached = state.load_outbox(relpath)
+    new, new_cursor, reset = outbox.read_new(root, relpath, cursor)
     fresh = [text for text in new if envelope.parse(text) is not None]
-    return owner, key, restart, fresh, ([] if restart else state.lines(key))
+    lines = fresh if reset else cached + fresh
+    return owner, relpath, new_cursor, lines
 
 
 def _fetch_prs(port: portfolio.Portfolio, transport: Callable, now: datetime) -> list[dict]:

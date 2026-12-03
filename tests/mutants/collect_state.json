@@ -43,21 +43,6 @@
       "new": "if False:"
     },
     {
-      "name": "owner name not checked",
-      "old": "if _OWNER.fullmatch(owner) is None or \"..\" in owner:",
-      "new": "if False:"
-    },
-    {
-      "name": "parse filter removed",
-      "old": "valid = [text for text in lines if envelope.parse(text) is not None]",
-      "new": "valid = list(lines)"
-    },
-    {
-      "name": "drop_lines does not remove",
-      "old": "os.unlink(path)",
-      "new": "pass"
-    },
-    {
       "name": "read-only state writes",
       "old": "if self._readonly:",
       "new": "if False:"
@@ -81,6 +66,31 @@
       "name": "lines dir symlink inside the state dir accepted",
       "old": "if os.path.realpath(self._lines) != self._lines:",
       "new": "if not os.path.realpath(self._lines).startswith(self._dir):"
+    },
+    {
+      "name": "outbox files share one name",
+      "old": "hashlib.sha256(relpath.encode(\"utf-8\")).hexdigest() + \".json\"",
+      "new": "\"outbox.json\""
+    },
+    {
+      "name": "garbage file accepted as a cursor",
+      "old": "if (isinstance(cursor, dict) and isinstance(cursor[\"inode\"], int)",
+      "new": "if (isinstance(cursor, dict) and True"
+    },
+    {
+      "name": "wrong-shaped lines accepted",
+      "old": "and isinstance(lines, list) and all(isinstance(text, str) for text in lines)):",
+      "new": "and True):"
+    },
+    {
+      "name": "garbage file raises instead of restarting",
+      "old": "        except (ValueError, KeyError, TypeError):\n            pass",
+      "new": "        except KeyError:\n            pass"
+    },
+    {
+      "name": "cursor not saved with the lines",
+      "old": "json.dumps({\"cursor\": cursor, \"lines\": lines}, sort_keys=True)",
+      "new": "json.dumps({\"cursor\": None, \"lines\": lines}, sort_keys=True)"
     }
   ]
 }

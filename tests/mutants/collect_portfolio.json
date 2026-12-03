@@ -86,6 +86,36 @@
       "name": "ingest url not checked",
       "old": "ingest_url=_ingest_url(ingest),",
       "new": "ingest_url=_text(ingest, \"url\"),"
+    },
+    {
+      "name": "owners table not required",
+      "old": "owners=_owners(_table(outboxes, \"owners\")),",
+      "new": "owners={},"
+    },
+    {
+      "name": "owner name regex dropped",
+      "old": "if CODENAME.fullmatch(owner) is None or owner == fold.RESERVED_OUTBOX:",
+      "new": "if owner == fold.RESERVED_OUTBOX:"
+    },
+    {
+      "name": "owner name regex match instead of fullmatch",
+      "old": "CODENAME.fullmatch(owner) is None",
+      "new": "CODENAME.match(owner) is None"
+    },
+    {
+      "name": "owner key accepted",
+      "old": "or owner == fold.RESERVED_OUTBOX:",
+      "new": "or False:"
+    },
+    {
+      "name": "crew dir name not checked",
+      "old": "if not isinstance(crew, str) or CODENAME.fullmatch(crew) is None:",
+      "new": "if not isinstance(crew, str):"
+    },
+    {
+      "name": "crew dir type not checked",
+      "old": "if not isinstance(crew, str) or CODENAME.fullmatch(crew) is None:",
+      "new": "if CODENAME.fullmatch(str(crew)) is None:"
     }
   ]
 }
