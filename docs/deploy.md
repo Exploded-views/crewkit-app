@@ -31,7 +31,7 @@ The server config (`status.example.toml` is the template) must have:
 - `install_root`, `state_dir`, `config_path`: plain absolute paths.
 - `bind_host`: a literal IP address that is not a wildcard (never `0.0.0.0` or `::`). `port`: 1024 to 65535.
 - `hostname`: a plain DNS name, no wildcard. `entrypoint`: a lowercase name; a name containing `tunnel` is refused.
-- `allow_cidrs`: the networks the proxy lets in. Each must be a private network (RFC 1918, a `fd00::/8` style range or a documentation range), no broader than /8 (IPv4) or /32 (IPv6), and must not overlap `::ffff:0:0/96`; a default route (`0.0.0.0/0`, `::/0`) is refused.
+- `allow_cidrs`: the networks the proxy lets in. Each must be a private network (RFC 1918, the shared CGNAT range `100.64.0.0/10` such as Tailscale uses, a `fd00::/8` style range or a documentation range), no broader than /8 (IPv4) or /32 (IPv6), and must not overlap `::ffff:0:0/96`; a default route (`0.0.0.0/0`, `::/0`) is refused.
 - `tls` and, only with `tls`, `cert_resolver`.
 
 The unit sets `PYTHONDONTWRITEBYTECODE=1` (the release directory is read-only) and runs `/usr/bin/python3`, which must be Python 3.11 or later (the server needs `tomllib`). It runs `python3 -m ckapp --config <config_path>` with a 64 MB memory cap, a 20% CPU quota,
@@ -43,7 +43,7 @@ file adds an allow-list for `allow_cidrs` and the same security headers the API 
     python3 tools/release.py --version 1.2.3 --out dist
 
 This writes `dist/crewkit-app-1.2.3.tar.gz` and `dist/SHA256SUMS`. The tarball is deterministic:
-the same tree gives the same bytes. Only files git tracks are shipped, so build from a clean checkout. The bytes are identical only on the same zlib and Python build (gzip output can differ between zlib builds), so compare tarballs only when built with the same toolchain; the `--pin` is the sha256 of the one tarball you install. CI builds it and runs `sha256sum -c SHA256SUMS` on every change.
+the same tree gives the same bytes. The release builds from the committed tree (git HEAD): names and bytes both come from the commit, so uncommitted edits and untracked files are never shipped. The bytes are identical only on the same zlib and Python build (gzip output can differ between zlib builds), so compare tarballs only when built with the same toolchain; the `--pin` is the sha256 of the one tarball you install. CI builds it and runs `sha256sum -c SHA256SUMS` on every change.
 Record the sha256 of the tarball out of band; it is the `--pin` for the install.
 
 ## 3. Install: dry run first, then --apply

@@ -8,8 +8,8 @@
 The tarball holds server/ckapp, web (not web/test), schemas, deploy, LICENSE and
 status.example.toml: sorted names, mtime 0, uid and gid 0, empty user and group names, mode 0644
 (0755 for directories and deploy/install.sh), regular files and directories only, and a gzip
-header with no time and no file name. Only files that git tracks are shipped (git ls-files), so an
-untracked or ignored file in the tree never reaches the tarball. The same tree gives the same bytes
+header with no time and no file name. Names and bytes both come from the HEAD commit (git ls-tree, git show), so an
+untracked, ignored or uncommitted-edit file in the working tree never reaches the tarball. The same tree gives the same bytes
 on the same zlib and Python build: gzip output at compresslevel 9 can differ between zlib builds
 (for example zlib-ng), so compare tarballs only when built with the same toolchain.
 """
@@ -33,14 +33,34 @@ SKIP_SUFFIXES = (".pyc", ".pyo")
 EXECUTABLE = frozenset({"deploy/install.sh"})
 
 
-def _tracked(repo: Path) -> set:
-    """The names git tracks in repo (git ls-files -z, no shell). ValueError when git cannot say."""
+def _git(repo: Path, *args: str) -> bytes:
+    """Run git in repo (no shell) and return stdout. ValueError when git cannot answer."""
     try:
-        res = subprocess.run(["git", "-C", str(repo), "ls-files", "-z"], capture_output=True, check=True,
-                             timeout=60)
-        return {name for name in res.stdout.decode("utf-8").split("\0") if name}
-    except (OSError, subprocess.SubprocessError, UnicodeError):
+        res = subprocess.run(["git", *args], cwd=str(repo), capture_output=True, check=True, timeout=60)
+        return res.stdout
+    except (OSError, subprocess.SubprocessError):
+        raise ValueError("release: cannot read the committed tree") from None
+
+
+def _tracked(repo: Path) -> dict:
+    """{name: mode} for every file in the HEAD commit (git ls-tree -r -z --name-only is not used, so
+    the mode is known and links can be refused). ValueError when git cannot say."""
+    try:
+        text = _git(repo, "ls-tree", "-r", "-z", "HEAD").decode("utf-8")
+        found = {}
+        for record in text.split("\0"):
+            if record:
+                meta, name = record.split("\t", 1)
+                found[name] = meta.split(" ", 1)[0]
+        return found
+    except (UnicodeError, ValueError):
         raise ValueError("release: cannot list the files git tracks") from None
+
+
+def _blob(repo: Path, name: str) -> bytes:
+    """The bytes of name in the HEAD commit, never the working tree."""
+    res = _git(repo, "show", f"HEAD:{name}")
+    return res
 
 
 def _shipped(name: str) -> bool:
@@ -54,25 +74,22 @@ def _shipped(name: str) -> bool:
 
 
 def _collect(repo: Path) -> dict:
-    """{relative name: path} for every tracked file to ship; ValueError for an unsafe or missing one."""
+    """{relative name: bytes} for every committed file to ship; ValueError for an unsafe or missing one."""
     tracked = _tracked(repo)
-    found: dict = {}
+    names = [name for name in sorted(tracked) if _shipped(name)]
     for tree in TREES:
-        if not (repo / tree).is_dir() or (repo / tree).is_symlink():
+        if not any(name.startswith(tree + "/") for name in tracked):
             raise ValueError("release: a shipped directory is missing")
-    for name in sorted(tracked):
-        if _shipped(name):
-            found[name] = repo / name
     for name in FILES:
         if name not in tracked:
             raise ValueError("release: a shipped file is missing")
-        found[name] = repo / name
-    for name, path in found.items():
-        if path.is_symlink():
+        names.append(name)
+    for name in names:
+        if tracked[name] == "120000":
             raise ValueError("release: a link in the shipped tree")
-        if not path.is_file():
+        if tracked[name] not in ("100644", "100755"):
             raise ValueError("release: a shipped file is missing")
-    return found
+    return {name: _blob(repo, name) for name in names}
 
 
 def _member(name: str, kind: bytes, mode: int, size: int = 0) -> tarfile.TarInfo:
@@ -95,7 +112,7 @@ def _tar_bytes(files: dict) -> bytes:
             if entries[name]:
                 tar.addfile(_member(name, tarfile.DIRTYPE, 0o755))
                 continue
-            data = files[name].read_bytes()
+            data = files[name]
             mode = 0o755 if name in EXECUTABLE else 0o644
             tar.addfile(_member(name, tarfile.REGTYPE, mode, len(data)), io.BytesIO(data))
     return raw.getvalue()

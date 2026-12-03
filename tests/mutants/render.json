@@ -129,8 +129,13 @@
     },
     {
       "name": "public network allowed",
-      "old": "if not net.is_private:",
-      "new": "if False:"
+      "old": "if not (net.is_private or",
+      "new": "if False and (net.is_private or"
+    },
+    {
+      "name": "shared range refused",
+      "old": "if not (net.is_private or (net.version == 4 and net.subnet_of(SHARED_CGNAT))):",
+      "new": "if not net.is_private:"
     },
     {
       "name": "overbroad network allowed",

@@ -104,13 +104,18 @@
     },
     {
       "name": "untracked files shipped",
-      "old": "if _shipped(name):",
-      "new": "if True:"
+      "old": "if _shipped(name)]",
+      "new": "if True]"
     },
     {
       "name": "untracked files read from disk",
-      "old": "return {name for name in res.stdout.decode(\"utf-8\").split(\"\\0\") if name}",
-      "new": "return {str(p.relative_to(repo)) for p in repo.rglob(\"*\") if p.is_file() and \".git\" not in p.parts}"
+      "old": "        return found\n    except (UnicodeError, ValueError):",
+      "new": "        return {str(p.relative_to(repo)): \"100644\" for p in repo.rglob(\"*\") if p.is_file() and \".git\" not in p.parts}\n    except (UnicodeError, ValueError):"
+    },
+    {
+      "name": "working-tree bytes shipped",
+      "old": "    res = _git(repo, \"show\", f\"HEAD:{name}\")\n    return res",
+      "new": "    return (repo / name).read_bytes()"
     },
     {
       "name": "allow-listed trees unchecked",

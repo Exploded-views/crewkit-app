@@ -41,6 +41,7 @@ ENTRYPOINT = re.compile(r"[a-z0-9][a-z0-9-]*")
 RESOLVER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
 TOKEN = re.compile(r"@@([A-Z_]+)@@")
 NO_DEFAULT_ROUTE = (ipaddress.ip_network("0.0.0.0/8"), ipaddress.ip_network("::/8"))
+SHARED_CGNAT = ipaddress.ip_network("100.64.0.0/10")
 MAPPED = ipaddress.ip_network("::ffff:0:0/96")
 MIN_PREFIX = {4: 8, 6: 32}
 
@@ -101,7 +102,7 @@ def _cidrs(value) -> list:
             raise _refuse("allow_cidrs", "must not hold a default route")
         if net.version == 6 and net.overlaps(MAPPED):
             raise _refuse("allow_cidrs", "must not overlap the IPv4-mapped range")
-        if not net.is_private:
+        if not (net.is_private or (net.version == 4 and net.subnet_of(SHARED_CGNAT))):
             raise _refuse("allow_cidrs", "must hold only private networks")
         if net.prefixlen < MIN_PREFIX[net.version]:
             raise _refuse("allow_cidrs", "must not hold a network that broad")
