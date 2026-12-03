@@ -1,0 +1,86 @@
+{
+  "target": "server/ckapp/collect/state.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_collect_state"
+  ],
+  "mutants": [
+    {
+      "name": "mode 0o755",
+      "old": "DIR_MODE = 0o700",
+      "new": "DIR_MODE = 0o755"
+    },
+    {
+      "name": "existing dir not tightened",
+      "old": "os.chmod(path, DIR_MODE)",
+      "new": "pass"
+    },
+    {
+      "name": "file mode 0o644",
+      "old": "with os.fdopen(handle, \"wb\") as out:",
+      "new": "os.fchmod(handle, 0o644)\n            with os.fdopen(handle, \"wb\") as out:"
+    },
+    {
+      "name": "non-atomic write",
+      "old": "os.replace(temp, target)",
+      "new": "open(target, \"wb\").write(data)"
+    },
+    {
+      "name": "temp file left behind on failure",
+      "old": "os.unlink(temp)",
+      "new": "pass"
+    },
+    {
+      "name": "root check removed",
+      "old": "if _inside(self._dir, self._root):",
+      "new": "if False:"
+    },
+    {
+      "name": "write outside the state dir allowed",
+      "old": "if target == self._dir or not _inside(target, self._dir):",
+      "new": "if False:"
+    },
+    {
+      "name": "owner name not checked",
+      "old": "if _OWNER.fullmatch(owner) is None or \"..\" in owner:",
+      "new": "if False:"
+    },
+    {
+      "name": "parse filter removed",
+      "old": "valid = [text for text in lines if envelope.parse(text) is not None]",
+      "new": "valid = list(lines)"
+    },
+    {
+      "name": "drop_lines does not remove",
+      "old": "os.unlink(path)",
+      "new": "pass"
+    },
+    {
+      "name": "read-only state writes",
+      "old": "if self._readonly:",
+      "new": "if False:"
+    },
+    {
+      "name": "read-only state creates the dir",
+      "old": "        if not readonly:\n            self._make_private(self._dir)",
+      "new": "        if True:\n            self._make_private(self._dir)"
+    },
+    {
+      "name": "read-only state creates the lines dir",
+      "old": "        if not readonly:\n            self._make_private(self._lines)",
+      "new": "        if True:\n            self._make_private(self._lines)"
+    },
+    {
+      "name": "lines dir symlink not refused",
+      "old": "if os.path.realpath(self._lines) != self._lines:",
+      "new": "if False:"
+    },
+    {
+      "name": "lines dir symlink inside the state dir accepted",
+      "old": "if os.path.realpath(self._lines) != self._lines:",
+      "new": "if not os.path.realpath(self._lines).startswith(self._dir):"
+    }
+  ]
+}

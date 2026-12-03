@@ -1,0 +1,106 @@
+{
+  "target": "server/ckapp/collect/run.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_collect_run"
+  ],
+  "mutants": [
+    {
+      "name": "409 as failure",
+      "old": "return status in (STORED, STALE)",
+      "new": "return status == STORED"
+    },
+    {
+      "name": "any status accepted",
+      "old": "return status in (STORED, STALE)",
+      "new": "return True"
+    },
+    {
+      "name": "cache not dropped on reset",
+      "old": "            if restart:\n                state.drop_lines(key)",
+      "new": "            if False:\n                state.drop_lines(key)"
+    },
+    {
+      "name": "dry-run posts",
+      "old": "    if args.dry_run:\n        stdout.write(",
+      "new": "    if False:\n        stdout.write("
+    },
+    {
+      "name": "dry-run writes state",
+      "old": "readonly=dry_run)",
+      "new": "readonly=False)"
+    },
+    {
+      "name": "token logged",
+      "old": "open={shape['open']}{stale}\")",
+      "new": "open={shape['open']}{stale} {token}\")"
+    },
+    {
+      "name": "gh failure continues to post",
+      "old": "        prs += gh.to_prs(gh.fetch(org, token, transport, now), port.gh_owner_login)",
+      "new": "        try:\n            prs += gh.to_prs(gh.fetch(org, token, transport, now), port.gh_owner_login)\n        except gh.GhError:\n            pass"
+    },
+    {
+      "name": "abort exits 0",
+      "old": "        log(f\"abort error={type(err).__name__}\")\n        return 1",
+      "new": "        log(f\"abort error={type(err).__name__}\")\n        return 0"
+    },
+    {
+      "name": "post exception counted as success",
+      "old": "failed error={type(err).__name__}\")\n        return False",
+      "new": "failed error={type(err).__name__}\")\n        return True"
+    },
+    {
+      "name": "first_seen not saved",
+      "old": "    if fresh:\n",
+      "new": "    if False:\n"
+    },
+    {
+      "name": "cursors not saved",
+      "old": "        state.save_cursors(cursors)",
+      "new": "        pass"
+    },
+    {
+      "name": "ingest token not sent",
+      "old": "\"Authorization\": f\"Bearer {token}\", \"Content-Type\"",
+      "new": "\"Content-Type\""
+    },
+    {
+      "name": "client query dropped",
+      "old": "urllib.parse.urlencode({'client': client})",
+      "new": "urllib.parse.urlencode({'client': 'ev'})"
+    },
+    {
+      "name": "cache keyed by owner name instead of path",
+      "old": "key = hashlib.sha256(os.path.relpath(path, root).encode(\"utf-8\")).hexdigest()",
+      "new": "key = hashlib.sha256(owner.encode(\"utf-8\")).hexdigest()"
+    },
+    {
+      "name": "duplicate owners not logged",
+      "old": "    if duplicates:\n        log(f\"skipped duplicate_owners={duplicates}\")",
+      "new": "    if False:\n        log(f\"skipped duplicate_owners={duplicates}\")"
+    },
+    {
+      "name": "ingest redirect followed",
+      "old": "with gh.OPENER.open(request, timeout=30) as response:",
+      "new": "with urllib.request.urlopen(request, timeout=30) as response:"
+    },
+    {
+      "name": "only expected errors caught at the top",
+      "old": "    except Exception as err:",
+      "new": "    except (ValueError, OSError, gh.GhError) as err:"
+    },
+    {
+      "name": "cache kept across a reset",
+      "old": "return owner, key, restart, fresh, ([] if restart else state.lines(key))",
+      "new": "return owner, key, restart, fresh, state.lines(key)"
+    },
+    {
+      "name": "lost cursor is not a restart",
+      "old": "restart = reset or cursor is None",
+      "new": "restart = reset"
+    }
+  ]
+}

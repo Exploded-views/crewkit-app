@@ -1,0 +1,26 @@
+{
+  "target": "server/ckapp/collect/tokens.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_collect_gh"
+  ],
+  "mutants": [
+    {
+      "name": "token not stripped",
+      "old": "token = handle.read().strip()",
+      "new": "token = handle.read()"
+    },
+    {
+      "name": "empty token accepted",
+      "old": "    if not token:\n        raise TokenError(\"token file empty\")\n",
+      "new": ""
+    },
+    {
+      "name": "path in error",
+      "old": "raise TokenError(\"token file unreadable\") from None",
+      "new": "raise TokenError(f\"token file unreadable {path}\") from None"
+    }
+  ]
+}

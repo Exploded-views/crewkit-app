@@ -2,7 +2,7 @@
 # never committed. Read by the hub collector (python3 -m ckapp.collect.run --portfolio PATH).
 
 # One table per client. containment is open, titles or counts. A walled client must be counts
-# and may not list GitHub orgs; only open clients' orgs are ever queried.
+# and may not list GitHub orgs; only the ev client may list orgs, and only its orgs are queried.
 [clients.ev]
 containment = "open"
 orgs = ["example-org"]
