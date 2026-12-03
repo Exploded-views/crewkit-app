@@ -127,3 +127,5 @@ The collector reads each outbox line with a strict parser; a line that does not 
   "closed_by_source": null
 }
 ```
+
+Writing a client of these routes: see [clients.md](clients.md).
