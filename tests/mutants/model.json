@@ -4,9 +4,11 @@
     "python3",
     "-m",
     "unittest",
-    "discover",
-    "-s",
-    "tests"
+    "tests.test_model",
+    "tests.test_fold",
+    "tests.test_collect_feeds",
+    "tests.test_contract",
+    "tests.test_ingest"
   ],
   "mutants": [
     {
