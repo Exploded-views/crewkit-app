@@ -183,6 +183,7 @@ class ClientDocTests(unittest.TestCase):
         text = self.doc()
         self.assertIn("limit=50", text)
         self.assertNotIn("limit=200", text)
+        self.assertNotIn("limit=200", " ".join(A.ROUTES))
 
     def test_the_home_cap_and_paging_rules(self):
         self.check((
@@ -195,7 +196,9 @@ class ClientDocTests(unittest.TestCase):
     def test_the_projects_row_rules(self):
         self.check((
             "status is `counts.open` > 0", "blocked comes from `blocked[]`",
-            'walled client shows blocked as "-"', "missing from `counts` get no row",
+            "absent from `blocked[]` means 0 blocked rows reported", "`walled` list in the consumer's config",
+            'walled client shows blocked as "unknown", never 0', "missing from `counts` get no row",
+            "oldest covers only clients with rows", "walled clients add to the total only",
         ))
 
     def test_every_non_null_timestamp_is_strict_utc(self):
