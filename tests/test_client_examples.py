@@ -3,8 +3,9 @@
 Time seam: the real server takes a clock callable (api.make_handler(config, store, tokens, clk), via
 helpers_api.Server(..., clk)); these tests pass helpers_api.clock, which is fixed at NOW_DT. So
 generated_at and every freshness stamp are deterministic and no normalisation is needed: each
-example equals the live body byte for byte after JSON parsing.
+example file is byte-equal to what tools/write_examples.py renders from the live body.
 """
+import importlib.util
 import json
 import re
 import sqlite3
@@ -21,19 +22,20 @@ from ckapp import auth, contract
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES = ROOT / "schemas" / "v1" / "examples"
 CLIENTS_MD = ROOT / "docs" / "clients.md"
-# route -> (example file, schema name)
-ROUTES = {
-    "/meta": ("meta.json", "meta"),
-    "/home": ("home.json", "home"),
-    "/needs-owner?limit=200": ("needs.json", "needs"),
-}
+ROUTES = A.ROUTES
+READER = A.READER
+TOOL = ROOT / "tools" / "write_examples.py"
 REGEN = "regenerate the examples with: python3 tools/write_examples.py"
 WALLED = ("client-a", "client-b")
 SENTINEL = "CANARY-client-a-1"
 HOME_PATH = re.compile(r"/(Users|home)/")
-# A read token for every client at the open ceiling (walls still cap client-a/client-b), no ingest.
-READER = dict(actor_kind="owner", read=[], ingest=[], fleet=True,
-              max_containment={c: "open" for c in A.ALL_CLIENTS}, expires_at=None)
+
+
+def load_tool():
+    spec = importlib.util.spec_from_file_location("write_examples_under_test", TOOL)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def example(name):
@@ -112,9 +114,25 @@ class ExampleDriftTests(A.ApiCase):
             self.assertNotIn(b"CANARY", raw, route)
             self.assertNotIn(b"ob:ca-", raw, route)
 
-    def test_the_regeneration_tool_exists_and_is_a_stub_until_built(self):
-        text = (ROOT / "tools" / "write_examples.py").read_text(encoding="utf-8")
-        self.assertIn("def main", text)
+    def test_example_files_are_byte_equal_to_the_rendered_bodies(self):
+        tool = load_tool()
+        bodies = {name: self.fetch(route).json() for route, (name, _s) in ROUTES.items()}
+        rendered = tool.render(bodies)
+        self.assertEqual(sorted(rendered), sorted(bodies))
+        for name, text in rendered.items():
+            self.assertEqual((EXAMPLES / name).read_bytes(), text.encode("utf-8"),
+                             name + " differs byte-wise; " + REGEN)
+
+    def test_the_tool_check_mode_exits_zero_on_the_committed_examples(self):
+        self.assertEqual(load_tool().main(["--check"]), 0)
+
+    def test_the_tool_imports_READER_and_ROUTES_from_helpers_api_and_defines_neither(self):
+        text = TOOL.read_text(encoding="utf-8")
+        match = re.search(r"(?m)^from tests\.helpers_api import ([^\n]+)$", text)
+        self.assertIsNotNone(match, "import READER and ROUTES from tests.helpers_api")
+        self.assertEqual({n.strip() for n in match.group(1).split("#")[0].split(",")},
+                         {"READER", "ROUTES"})
+        self.assertIsNone(re.search(r"(?m)^(READER|ROUTES)\s*(:[^=\n]*)?=", text))
 
 
 class ClientDocTests(unittest.TestCase):
@@ -152,6 +170,75 @@ class ClientDocTests(unittest.TestCase):
         text = self.doc()
         for needle in ("schemas/v1/examples", "tools/write_examples.py", "sha256"):
             self.assertIn(needle, text, needle)
+
+    def lower(self):
+        return " ".join(self.doc().lower().split())
+
+    def check(self, needles):
+        text = self.lower()
+        for needle in needles:
+            self.assertIn(needle.lower(), text, needle)
+
+    def test_the_page_size_is_50_and_never_200(self):
+        text = self.doc()
+        self.assertIn("limit=50", text)
+        self.assertNotIn("limit=200", text)
+
+    def test_the_home_cap_and_paging_rules(self):
+        self.check((
+            "capped at 50", "exactly 50 rows",
+            "rows come from the needs-owner pages", "dedupe by `id`",
+            "more not shown", "page bound",
+            "over-cap page is the 500 failure state",
+        ))
+
+    def test_the_projects_row_rules(self):
+        self.check((
+            "status is `counts.open` > 0", "blocked comes from `blocked[]`",
+            'walled client shows blocked as "-"', "missing from `counts` get no row",
+        ))
+
+    def test_every_non_null_timestamp_is_strict_utc(self):
+        self.check(("every non-null timestamp", "null is allowed exactly where the schema allows it"))
+
+    def test_the_consumer_token_entry(self):
+        self.check((
+            "`ingest: []`", "authorization: bearer", "no cookie",
+            "the consumer's token file", "the server's token table",
+        ))
+
+    def test_every_refusal_is_one_status_unavailable_state_with_exit_69(self):
+        self.check((
+            "wrong major", "unknown field", "over the size cap", "bad timestamp",
+            "unrequested 304", "non-json body", "401", "404", "500",
+            "one \"status unavailable\" state", "exits 69", "ex_unavailable",
+        ))
+
+    def test_the_owner_section_figure_sources_and_json_object(self):
+        self.check((
+            "needs total is the sum of `counts.open`",
+            "oldest is the min `waiting_since` over `/home.needs`",
+            "`reachable`", "`needs`", "`oldest_waiting_since`",
+            "`clients`", "`codename`", "`open`", "`blocked`", "`stale_sources`",
+        ))
+
+    def test_schema_and_closed_field_rules_are_exact(self):
+        self.check((
+            "compare the whole `schema` string", "expected for that route",
+            "every object at every depth",
+        ))
+
+    def test_if_none_match_is_not_sent_and_an_unasked_304_fails(self):
+        self.check((
+            "consumers do not send `if-none-match`",
+            "a 304 without it is a failure", "only 200 answers carry an etag",
+        ))
+
+    def test_the_vendoring_manifest_format(self):
+        self.check((
+            "manifest", "crewkit-app commit sha", "next to each sha256 digest",
+            "one copy per consumer repo",
+        ))
 
     def test_the_doc_holds_no_home_path(self):
         self.assertIsNone(HOME_PATH.search(self.doc()))

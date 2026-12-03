@@ -27,6 +27,15 @@ NOW_S = "2026-12-02T12:00:00Z"
 API = "/api/v1"
 ALL_CLIENTS = ("client-a", "client-b", "ev", "unattributed")
 LEVELS = {"ev": "open", "client-a": "counts", "client-b": "counts", "unattributed": "open"}
+# route -> (example file, schema name); the one definition, shared with tools/write_examples.py
+ROUTES = {
+    "/meta": ("meta.json", "meta"),
+    "/home": ("home.json", "home"),
+    "/needs-owner?limit=200": ("needs.json", "needs"),
+}
+# A read token for every client at the open ceiling (walls still cap client-a/client-b), no ingest.
+READER = dict(actor_kind="owner", read=[], ingest=[], fleet=True,
+              max_containment={c: "open" for c in ALL_CLIENTS}, expires_at=None)
 
 
 def clock() -> datetime:
