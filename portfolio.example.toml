@@ -1,7 +1,11 @@
-# Example portfolio config. Codenames only; the real file is private and never committed.
+# Example portfolio config. Codenames and placeholder paths only; the real file is private and
+# never committed. Read by the hub collector (python3 -m ckapp.collect.run --portfolio PATH).
 
+# One table per client. containment is open, titles or counts. A walled client must be counts
+# and may not list GitHub orgs; only open clients' orgs are ever queried.
 [clients.ev]
 containment = "open"
+orgs = ["example-org"]
 
 [clients.client-a]
 walled = true
@@ -11,8 +15,34 @@ containment = "counts"
 walled = true
 containment = "counts"
 
+# lane (outbox owner or scope name) -> client
 [lanes]
 ev-lane-1 = "ev"
 ev-lane-2 = "ev"
 ca-lane-1 = "client-a"
 cb-lane-1 = "client-b"
+
+[outboxes]
+# A directory holding <crew>/outbox*/<owner>.md; it is only ever read.
+root = "/path/to/crew"
+# Outboxes whose session relays the owner's own answers.
+owner_relays = ["hub-1"]
+
+# Id prefixes (text before the last "-<n>") each outbox owner may open, revise or revoke.
+[outboxes.prefixes]
+ev-lane-1 = ["el"]
+ev-lane-2 = ["em"]
+hub-1 = ["hx"]
+ca-lane-1 = ["ca"]
+cb-lane-1 = ["cb"]
+
+[gh]
+owner_login = "example-owner"
+token_path = "/path/to/gh-token"
+
+[ingest]
+url = "http://127.0.0.1:8787/api/v1/ingest"
+token_path = "/path/to/ingest-token"
+
+[state]
+dir = "/path/to/collector-state"
