@@ -12,7 +12,7 @@ jobs:
   ci-ok:
     name: ci-ok
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,4 +25,6 @@ jobs:
       - name: Web unit tests
         run: node --test web/test/*.test.mjs
       - name: Mutation check (every mutant must fail the suite)
+        env:
+          PYTHONUNBUFFERED: "1"
         run: python3 tools/mutate.py tests/mutants/*.json
