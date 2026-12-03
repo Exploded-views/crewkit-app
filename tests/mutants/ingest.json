@@ -1,0 +1,123 @@
+{
+  "target": "server/ckapp/ingest.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_ingest",
+    "tests.test_api",
+    "tests.test_canary"
+  ],
+  "mutants": [
+    {
+      "name": "cap off by one",
+      "old": "    if len(body) > problems.MAX_BODY:",
+      "new": "    if len(body) >= problems.MAX_BODY:"
+    },
+    {
+      "name": "bad JSON answers 422",
+      "old": "        return 400, problems.BAD_REQUEST",
+      "new": "        return 400, problems.UNPROCESSABLE"
+    },
+    {
+      "name": "grant not checked",
+      "old": "    if not _granted(grant, config, client, doc):",
+      "new": "    if False:"
+    },
+    {
+      "name": "source not part of the grant",
+      "old": "isinstance(source, str) and (client, source) in grant.ingest",
+      "new": "isinstance(source, str) and any(client == c for c, _ in grant.ingest)"
+    },
+    {
+      "name": "404 body differs",
+      "old": "        return 404, problems.NOT_FOUND",
+      "new": "        return 404, problems.BAD_REQUEST"
+    },
+    {
+      "name": "schema not validated",
+      "old": "    try:\n        contract.validate(doc, \"feed\")",
+      "new": "    try:\n        pass"
+    },
+    {
+      "name": "item clients not compared",
+      "old": "if any(row[\"client\"] != client for row in (*items, *counts)):",
+      "new": "if any(row[\"client\"] != client for row in counts):"
+    },
+    {
+      "name": "counts clients not compared",
+      "old": "if any(row[\"client\"] != client for row in (*items, *counts)):",
+      "new": "if any(row[\"client\"] != client for row in items):"
+    },
+    {
+      "name": "counts level takes items",
+      "old": "    if level == \"counts\" and items:",
+      "new": "    if False:"
+    },
+    {
+      "name": "titles level takes urls",
+      "old": "    if level == \"titles\" and any(row[\"url\"] is not None for row in items):",
+      "new": "    if False:"
+    },
+    {
+      "name": "unattributed text allowed",
+      "old": "    return client == RESERVED_CLIENT and any(",
+      "new": "    return False and any("
+    },
+    {
+      "name": "unattributed project allowed",
+      "old": "REFUSED_TEXT = (\"title\", \"url\", \"project\")",
+      "new": "REFUSED_TEXT = (\"title\", \"url\")"
+    },
+    {
+      "name": "level taken as open",
+      "old": "_breaches_wall(client, config.clients[client], doc)",
+      "new": "_breaches_wall(client, \"open\", doc)"
+    },
+    {
+      "name": "conflict answers 422",
+      "old": "        return 409, problems.CONFLICT",
+      "new": "        return 409, problems.UNPROCESSABLE"
+    },
+    {
+      "name": "feed stamps not checked",
+      "old": "    texts = [doc[\"generated_at\"], doc[\"collected_at\"]]",
+      "new": "    texts = []"
+    },
+    {
+      "name": "item stamps not checked",
+      "old": "for key in ITEM_STAMPS if item[key] is not None]",
+      "new": "for key in () if item[key] is not None]"
+    },
+    {
+      "name": "stamp refusal ignored",
+      "old": "    except ValueError:\n        return False\n    return True",
+      "new": "    except ValueError:\n        return True\n    return True"
+    },
+    {
+      "name": "duplicate ids allowed",
+      "old": "len(set(ids)) != len(ids) or ",
+      "new": ""
+    },
+    {
+      "name": "counts row limit removed",
+      "old": "len(counts) > 1 or ",
+      "new": ""
+    },
+    {
+      "name": "negative open allowed",
+      "old": "any(row[\"open\"] < 0 for row in counts)",
+      "new": "False"
+    },
+    {
+      "name": "stale seq not mapped",
+      "old": "    except StaleSeq:",
+      "new": "    except KeyError:"
+    },
+    {
+      "name": "feed not stored",
+      "old": "        store.replace_feed(client, doc[\"source\"], doc, stamps.format_utc(now))",
+      "new": "        pass"
+    }
+  ]
+}

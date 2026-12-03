@@ -7,7 +7,7 @@ This document is the contract for the first phase of the owner status API. It na
 - **Additive only.** Within v1 a release may add routes, optional query parameters and new schema files. It may not remove or rename a field, change a type, or widen an enum in a way that breaks a reader. A change that does so is a new major.
 - **Unknown major refused.** Every body carries `schema`, written `crewkit.owner.<name>/v1`. A reader or the ingest route accepts exactly that form. Any other major (for example `crewkit.owner.feed/v2`) is refused, not guessed at.
 - **Field sets are closed.** Every schema sets `additionalProperties` to false. An extra field is a violation, on the way in and on the way out.
-- **Timestamps** are RFC 3339 UTC with seconds (`2026-12-02T12:00:00Z`). Ids are stable strings.
+- **Timestamps** are strict UTC text, exactly `YYYY-MM-DDTHH:MM:SSZ` (`2026-12-02T12:00:00Z`): no offset, no fraction, no lowercase `z`, no padding or other shape. Ingest refuses a feed whose `generated_at`, `collected_at` or any non-null item `opened_at`, `waiting_since`, `due` or `closed_at` is anything else. Ids are stable strings.
 - **No body echo.** Error bodies are `application/problem+json` and never repeat any part of the input.
 
 ## Routes (Phase 1 only)
@@ -16,20 +16,49 @@ This document is the contract for the first phase of the owner status API. It na
 |---|---|---|
 | GET | `/meta` | version, accepted majors, the caller's granted clients, source freshness (schema `meta`) |
 | GET | `/home` | the first screen in one call: needs, counts, blocked counts, landed today (schema `home`) |
-| GET | `/needs-owner` | items waiting on the owner, oldest first, granted clients only (items, schema `item`) |
+| GET | `/needs-owner?client=&kind=&limit=&cursor=` | items waiting on the owner, oldest first, granted clients only, paged (schema `needs`) |
 | GET | `/health` | a tiny liveness answer with no client data |
-| POST | `/ingest` | a collector feed (schema `feed`); 204 on success, 409 on a stale `seq`, 422 on a wall breach or an unknown major |
+| POST | `/ingest?client=<codename>` | a collector feed for that client (schema `feed`); 204 on success, 409 on a stale `seq`, 422 on a wall breach or an unknown major |
 
-Later phases add routes additively. Phase 1 `/home` carries needs, blocked counts and landed today only.
+All routes sit under `/api/v1`. Any other path, and any method the server does not know (for example `PROPFIND`), answers the constant 404 body, byte for byte the same as an unknown route. Only `/health` needs no token; every other route takes `Authorization: Bearer <token>`.
+
+Later phases add routes additively. In Phase 1 `/home` carries needs, counts and blocked counts. `landed_today` must be empty: it is always an empty list until the collector that reads landings arrives in a later release, and a body with any entry in it is refused by the last-line check (500).
+
+### needs-owner
+
+Query keys are `client`, `kind`, `limit` and `cursor`; any other key, a repeated key or a bad value is a 400. `limit` is 1 to 200 (default 50). `cursor` is opaque; pass the `next_cursor` of the previous page, which is null on the last page. A `client` that is unknown or outside the caller's grant answers the same 404 bytes.
+
+### ingest
+
+`POST /ingest?client=<codename>` carries one feed document. The caller's token must grant that client and the feed's `source`; otherwise the answer is the constant 404, the same bytes as an unknown client. The body must be sent with a `Content-Length` of at most 256 KB. A feed whose `seq` is not greater than the stored one for that client and source is a 409 (the check runs inside the storing transaction, so two racing feeds cannot move the stored state backwards); a newer feed replaces the stored one as a unit. A feed is a 422 when a timestamp is not strict UTC text, two items share an `id`, it has more than one `counts` row, or a `counts` row has a negative `open`. `/health` and `/meta` never repeat stored text: they re-render the parsed time, and a stored value that does not parse is ignored (`/meta` shows `collected_at` null and `stale` true).
+
+### Status codes
+
+| Status | Meaning |
+|---|---|
+| 200 | JSON body, with `ETag` and `Cache-Control: no-store` |
+| 204 | feed stored |
+| 304 | `If-None-Match` matched the `ETag`; empty body |
+| 400 | malformed JSON, query or cursor |
+| 401 | missing, bad or expired token; never says which |
+| 404 | unknown route, unknown method, unknown client, or a client outside the grant; always the same bytes |
+| 409 | ingest `seq` not newer than the stored one |
+| 411 | ingest sent without `Content-Length` |
+| 413 | body over the cap, refused before it is read |
+| 422 | feed fails its schema, names an unknown major, has a bad timestamp, a duplicate item id, more than one counts row or a negative count, or crosses a wall |
+| 500 | a response failed its last-line check, was over 64 KiB, or hit an internal error; the body carries no data |
+
+Error bodies are constant `application/problem+json` and never echo input.
 
 ## Schemas
 
-All four live in `schemas/v1/` (JSON Schema draft 2020-12, `$id` equal to `crewkit.owner.<name>/v1`).
+All five live in `schemas/v1/` (JSON Schema draft 2020-12, `$id` equal to `crewkit.owner.<name>/v1`).
 
 - **item**: `id`, `client`, `project`, `kind`, `class`, `title`, `url`, `sources`, `needs_owner`, `opened_at`, `waiting_since`, `due`, `state`, `closed_at`, `closed_by`, `closed_by_source`.
 - **home**: `schema`, `generated_at`, `needs`, `counts`, `blocked`, `landed_today`.
 - **meta**: `schema`, `generated_at`, `version`, `accepted_majors`, `clients`, `sources`.
 - **feed**: `schema`, `generated_at`, `source`, `seq`, `collected_at`, `items`, `counts`.
+- **needs** (additive): `schema`, `generated_at`, `items`, `next_cursor`.
 
 ### Item
 
@@ -46,7 +75,9 @@ Each client has a containment ceiling for what leaves the server:
 - **open** (`ev`): full items, with title and url.
 - **titles**: items with title, url null.
 - **counts** (walled clients such as `client-a`, `client-b`): no per-item row at all. Only a count per client is returned, in `counts`. No title, url, id or text from those items appears anywhere.
-- An item that cannot be attributed to a client always has `title` null.
+- An item that cannot be attributed to a client always has `title`, `url` and `project` null.
+- **typed** is a token ceiling reserved for a later phase. In Phase 1 a token with a `typed` ceiling is treated as `counts`: that client appears only as a count.
+- A token's effective level for a client is the lower of the client's level and the token's ceiling. A client with no ceiling in the token is `counts`.
 
 Attribution reads only the line's own `scope`, `to`, `by` and `via` tokens, plus the name of the outbox owner that wrote the line, against a private lane map. The outbox owner is always a token, whatever `by` and `via` say. A walled lane named in any of them wins over `ev`. A file path or a body text is never an input.
 
@@ -65,7 +96,7 @@ The collector reads each outbox line with a strict parser; a line that does not 
 ## Scoping and errors
 
 - A client outside the caller's grant answers **404 with the same bytes as an unknown client**, never 403.
-- Bodies are capped at 64 KB, 256 KB for ingest. Responses carry an ETag and `Cache-Control: no-store`.
+- Responses are capped at 64 KiB and ingest bodies at 256 KiB. A 200 body over 64 KiB is never sent: the answer is the constant 500 body, with no `ETag`. Responses carry an ETag and `Cache-Control: no-store`; `If-None-Match` accepts a tag, a weak `W/` tag, a comma list or `*`.
 - The ceiling for each client is enforced on the server, before serialization; a field above the ceiling is dropped, and serialization fails closed if one survives.
 
 ## Example (projected item)

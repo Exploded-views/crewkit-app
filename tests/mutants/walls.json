@@ -1,0 +1,104 @@
+{
+  "target": "server/ckapp/walls.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_walls",
+    "tests.test_api",
+    "tests.test_api_edges",
+    "tests.test_canary"
+  ],
+  "mutants": [
+    {
+      "name": "missing ceiling keeps the client level",
+      "old": "    if ceiling is None:\n        return \"counts\"",
+      "new": "    if ceiling is None:\n        return client_level"
+    },
+    {
+      "name": "higher of level and ceiling",
+      "old": "min(RANK[client_level], RANK[ceiling])",
+      "new": "max(RANK[client_level], RANK[ceiling])"
+    },
+    {
+      "name": "rank 0 tie is titles",
+      "old": "LEVEL_OF_RANK = {0: \"counts\", 1: \"titles\", 2: \"open\"}",
+      "new": "LEVEL_OF_RANK = {0: \"titles\", 1: \"titles\", 2: \"open\"}"
+    },
+    {
+      "name": "typed ranks as titles",
+      "old": "RANK = {\"typed\": 0, \"counts\": 0, \"titles\": 1, \"open\": 2}",
+      "new": "RANK = {\"typed\": 1, \"counts\": 0, \"titles\": 1, \"open\": 2}"
+    },
+    {
+      "name": "visible not limited to configured",
+      "old": "    return configured & (configured if grant.fleet else frozenset(grant.read))",
+      "new": "    return frozenset(configured if grant.fleet else grant.read)"
+    },
+    {
+      "name": "non-fleet sees every client",
+      "old": "    return configured & (configured if grant.fleet else frozenset(grant.read))",
+      "new": "    return configured"
+    },
+    {
+      "name": "entries for hidden clients pass",
+      "old": "    if client not in visible:\n        _fail()",
+      "new": "    if False:\n        _fail()"
+    },
+    {
+      "name": "clients list not scoped",
+      "old": "    if any(client not in visible for client in body.get(\"clients\", ())):",
+      "new": "    if False:"
+    },
+    {
+      "name": "counts-level row passes",
+      "old": "    if level == \"counts\" or (level == \"titles\" and row[\"url\"] is not None):",
+      "new": "    if level == \"titles\" and row[\"url\"] is not None:"
+    },
+    {
+      "name": "titles row url passes",
+      "old": "    if level == \"counts\" or (level == \"titles\" and row[\"url\"] is not None):",
+      "new": "    if level == \"counts\":"
+    },
+    {
+      "name": "unattributed text passes",
+      "old": "    if row[\"client\"] == RESERVED_CLIENT and any(row[k] is not None for k in (\"title\", \"url\", \"project\")):",
+      "new": "    if False:"
+    },
+    {
+      "name": "unattributed project not checked",
+      "old": "(\"title\", \"url\", \"project\")):",
+      "new": "(\"title\", \"url\")):"
+    },
+    {
+      "name": "row keys not checked",
+      "old": "    if set(row) - ITEM_KEYS or row[\"client\"] not in visible:",
+      "new": "    if row[\"client\"] not in visible:"
+    },
+    {
+      "name": "entry keys not checked",
+      "old": "    if set(entry) - ENTRY_KEYS[kind]:",
+      "new": "    if False:"
+    },
+    {
+      "name": "projection keeps the url at titles",
+      "old": "    if level == \"titles\":\n        out[\"url\"] = None",
+      "new": "    if False:\n        out[\"url\"] = None"
+    },
+    {
+      "name": "projection keeps unattributed project",
+      "old": "        out.update(title=None, url=None, project=None)",
+      "new": "        out.update(title=None, url=None)"
+    },
+    {
+      "name": "projection allows counts level",
+      "old": "    if level not in (\"open\", \"titles\"):",
+      "new": "    if False:"
+    },
+    {
+      "name": "landed_today not checked",
+      "old": "    if body.get(\"landed_today\"):\n        _fail()",
+      "new": "    if False:\n        _fail()"
+    }
+  ]
+}

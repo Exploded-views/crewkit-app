@@ -1,0 +1,14 @@
+# Example status server config. Codenames only; replace the relative paths on deploy.
+bind_host = "127.0.0.1"
+port = 8787
+db_path = "data/status.sqlite"
+tokens_path = "data/tokens.json"
+
+[clients]
+ev = "open"
+client-a = "counts"
+client-b = "counts"
+
+[intervals]
+outbox = 900
+gh = 900

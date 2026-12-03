@@ -1,0 +1,27 @@
+{
+  "target": "server/ckapp/config.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_config",
+    "tests.test_api"
+  ],
+  "mutants": [
+    {
+      "name": "unspecified address not checked",
+      "old": "    if (mapped or addr).is_unspecified:",
+      "new": "    if False:"
+    },
+    {
+      "name": "hostname accepted",
+      "old": "        raise ValueError(\"bind host must be a literal IP address\") from None",
+      "new": "        return None"
+    },
+    {
+      "name": "codename regex skipped",
+      "old": "    if not all(CODENAME.fullmatch(name) for name in clients):",
+      "new": "    if False:"
+    }
+  ]
+}
