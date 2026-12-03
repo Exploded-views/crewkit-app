@@ -37,13 +37,65 @@ def ago(seconds: int) -> str:
     return (NOW_DT - timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def make_config(root=None, levels=None) -> cfgmod.Config:
+def make_config(root=None, levels=None, **extra) -> cfgmod.Config:
+    """A Config under root; extra overrides any field (web_dir, enrol_path, tls, session_days)."""
     base = Path(root) if root is not None else Path(".")
-    return cfgmod.Config(
+    fields = dict(
         bind_host="127.0.0.1", bind_port=0, db_path=str(base / "status.sqlite"),
         tokens_path=str(base / "tokens.json"), clients=dict(levels or LEVELS),
         intervals={"outbox": 900, "gh": 900},
+        web_dir=str(base / "web"), enrol_path=str(base / "enrol.json"),
     )
+    fields.update(extra)
+    return cfgmod.Config(**fields)
+
+
+WEB_FILES = {
+    "index.html": b"<!doctype html><main>INDEX-SENTINEL</main>\n",
+    "app.js": b"export const sentinel = 'APPJS-SENTINEL';\n",
+    "app.css": b"main { margin: 0; } /* APPCSS-SENTINEL */\n",
+    "view.mjs": b"export const sentinel = 'VIEW-SENTINEL';\n",
+}
+ENROL_EV = {"read": ["ev"], "fleet": False, "max_containment": {"ev": "open"}}
+ENROL_OWNER = {"read": [], "fleet": True, "max_containment": dict(LEVELS)}
+ENROL_EXPIRES = "2027-01-01T00:00:00Z"
+SESSION_30D_S = "2027-01-01T12:00:00Z"  # NOW_S plus 30 days
+
+
+def write_web(path) -> Path:
+    """A web dir of sentinel files (not the real web/), so tests know the exact bytes."""
+    base = Path(path)
+    base.mkdir(parents=True, exist_ok=True)
+    for name, data in WEB_FILES.items():
+        (base / name).write_bytes(data)
+    return base
+
+
+def new_code() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def write_enrol(path, code, principal="p-web", grants=None, expires_at=ENROL_EXPIRES,
+                mode=0o600, **extra) -> dict:
+    """Write an enrolment file for code (only its sha256 is stored); return the document."""
+    doc = {"code_sha256": hashlib.sha256(code.encode("utf-8")).hexdigest(),
+           "principal": principal, "grants": dict(grants or ENROL_EV), "expires_at": expires_at}
+    doc.update(extra)
+    Path(path).write_text(json.dumps(doc), encoding="utf-8")
+    Path(path).chmod(mode)
+    return doc
+
+
+def enrol_body(code) -> bytes:
+    return json.dumps({"code": code}).encode("utf-8")
+
+
+def token_in(resp) -> str:
+    """The ck_session value in a Set-Cookie header."""
+    first = resp.headers["set-cookie"].split(";")[0]
+    name, _, value = first.partition("=")
+    assert name == "ck_session", name
+    return value
 
 
 def make_item(id: str, client: str, **kw) -> dict:
@@ -186,7 +238,7 @@ class Server:
         finally:
             conn.close()
 
-    def post_headers_only(self, path, token=None, content_length=None) -> Resp:
+    def post_headers_only(self, path, token=None, content_length=None, headers=None) -> Resp:
         """POST with explicit (or no) Content-Length and no body bytes sent."""
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         try:
@@ -195,6 +247,8 @@ class Server:
                 conn.putheader("Authorization", "Bearer " + token)
             if content_length is not None:
                 conn.putheader("Content-Length", str(content_length))
+            for name, value in (headers or {}).items():
+                conn.putheader(name, value)
             conn.endheaders()
             resp = conn.getresponse()
             data = resp.read()
@@ -206,11 +260,14 @@ class Server:
 class ApiCase(unittest.TestCase):
     """Seeded store, token file, and a running server. Cleanups stop everything."""
 
+    config_extra: dict = {}
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.config = make_config(self.root)
+        self.web = write_web(self.root / "web")
+        self.config = make_config(self.root, **self.config_extra)
         self.tok = write_tokens(self.config.tokens_path)
         self.table = auth.load_tokens(self.config.tokens_path)
         self.store = store_mod.Store.open(self.config.db_path)
@@ -222,3 +279,21 @@ class ApiCase(unittest.TestCase):
     def get(self, path, who="owner", **kw) -> Resp:
         token = self.tok[who] if who is not None else None
         return self.server.request("GET", API + path, token=token, **kw)
+
+    def post_enrol(self, code, server=None, body=None) -> Resp:
+        target = server or self.server
+        return target.request("POST", API + "/enrol", body=enrol_body(code) if body is None else body,
+                              headers={"Content-Type": "application/json"})
+
+    def enrol(self, grants=None, code=None, server=None) -> str:
+        """Place an enrolment file, redeem it over HTTP, return the session token."""
+        code = code or new_code()
+        write_enrol(self.config.enrol_path, code, grants=grants)
+        resp = self.post_enrol(code, server=server)
+        assert resp.status == 204, resp.status
+        return token_in(resp)
+
+    def get_with_cookie(self, path, token, server=None, headers=None) -> Resp:
+        hdrs = {"Cookie": "ck_session=" + token}
+        hdrs.update(headers or {})
+        return (server or self.server).request("GET", API + path, headers=hdrs)

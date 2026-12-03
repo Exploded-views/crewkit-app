@@ -173,7 +173,7 @@ class ScopeAndRoutingTests(A.ApiCase):
             self.assertEqual((resp.status, resp.body), (404, problems.NOT_FOUND))
 
     def test_unknown_routes_and_methods(self):
-        for method, path in (("GET", "/api/v1/nope"), ("GET", "/"), ("GET", "/api/v2/home"),
+        for method, path in (("GET", "/api/v1/nope"), ("GET", "/api/v2/home"),
                              ("DELETE", "/api/v1/home"), ("PUT", "/api/v1/meta"),
                              ("POST", "/api/v1/health"), ("POST", "/api/v1/home"),
                              ("GET", "/api/v1/ingest"), ("PATCH", "/api/v1/needs-owner")):

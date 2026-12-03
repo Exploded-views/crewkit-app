@@ -56,6 +56,7 @@ ROUTES = [
     ("POST", "/api/v1/ingest?client=client-a", canary_stamp_feed()),
 ]
 TOKENS = ("owner", "ev_reader", "typed", "ingest_only", "expired", "titles", "nociel", None)
+COOKIES = ("cookie", "cookie_ev")  # sessions from enrolment: a fleet owner grant, and an ev-only grant
 
 
 class CanaryTests(A.ApiCase):
@@ -74,8 +75,12 @@ class CanaryTests(A.ApiCase):
             conn.commit()
         finally:
             conn.close()
+        self.cookies = {"cookie": self.enrol(grants=A.ENROL_OWNER), "cookie_ev": self.enrol(grants=A.ENROL_EV)}
 
     def hit(self, who, method, path, body):
+        if who in COOKIES:
+            return self.server.request(method, path, body=body,
+                                       headers={"Cookie": "ck_session=" + self.cookies[who]})
         token = self.tok[who] if who is not None else None
         return self.server.request(method, path, token=token, body=body)
 
@@ -86,20 +91,21 @@ class CanaryTests(A.ApiCase):
 
     def test_no_response_contains_a_canary(self):
         before = self.snapshot()
-        for who in TOKENS:
+        for who in TOKENS + COOKIES:
             for method, path, body in ROUTES:
                 resp = self.hit(who, method, path, body)
                 self.assertNotIn(b"CANARY", resp.raw, (who, method, path))
         self.assertEqual(self.snapshot(), before)
 
     def test_ev_only_token_never_sees_walled_names(self):
-        for method, path, body in ROUTES:
-            resp = self.hit("ev_reader", method, path, body)
-            for name in WALLED_NAMES:
-                self.assertNotIn(name, resp.raw, (method, path))
-        for path in ("/api/v1/needs-owner?client=client-a", "/api/v1/needs-owner?client=client-b"):
-            resp = self.hit("ev_reader", "GET", path, None)
-            self.assertEqual((resp.status, resp.body), (404, problems.NOT_FOUND))
+        for who in ("ev_reader", "cookie_ev"):
+            for method, path, body in ROUTES:
+                resp = self.hit(who, method, path, body)
+                for name in WALLED_NAMES:
+                    self.assertNotIn(name, resp.raw, (who, method, path))
+            for path in ("/api/v1/needs-owner?client=client-a", "/api/v1/needs-owner?client=client-b"):
+                resp = self.hit(who, "GET", path, None)
+                self.assertEqual((resp.status, resp.body), (404, problems.NOT_FOUND), who)
 
     def test_unauthenticated_and_expired_get_only_the_constant_401(self):
         for who in (None, "expired"):
@@ -109,6 +115,33 @@ class CanaryTests(A.ApiCase):
                     continue
                 self.assertEqual((resp.status, resp.body), (401, problems.UNAUTHORIZED),
                                  (who, method, path))
+
+    def test_cookie_personas_get_exactly_what_the_same_grant_gets_by_bearer(self):
+        for cookie, bearer in (("cookie", "owner"), ("cookie_ev", "ev_reader")):
+            for method, path, body in ROUTES:
+                if method != "GET":
+                    continue
+                by_cookie = self.hit(cookie, method, path, body)
+                by_bearer = self.hit(bearer, method, path, body)
+                self.assertEqual((by_cookie.status, by_cookie.body), (by_bearer.status, by_bearer.body),
+                                 (cookie, path))
+
+    def test_cookie_personas_never_ingest_and_the_store_is_unchanged(self):
+        before = self.snapshot()
+        for who in COOKIES:
+            for method, path, body in ROUTES:
+                if method != "POST":
+                    continue
+                resp = self.hit(who, method, path, body)
+                self.assertEqual((resp.status, resp.body), (401, problems.UNAUTHORIZED), (who, path))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_cookie_owner_sees_walled_clients_only_as_counts(self):
+        home = self.hit("cookie", "GET", "/api/v1/home", None).json()
+        self.assertEqual({c["client"]: c["open"] for c in home["counts"]}["client-a"], 2)
+        listing = self.hit("cookie", "GET", "/api/v1/needs-owner?client=client-a", None)
+        self.assertEqual(listing.json()["items"], [])
+        self.assertNotIn(b"CANARY", listing.raw)
 
     def test_typed_ceiling_sees_walled_client_only_as_a_count(self):
         home = self.hit("typed", "GET", "/api/v1/home", None).json()
