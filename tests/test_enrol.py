@@ -678,5 +678,52 @@ class ConfigWebTests(unittest.TestCase):
                          ("web", "data/enrol.json", False, 30))
 
 
+class FifoEnrolFileTests(A.ApiCase):
+    """P1.5 nit F1: a FIFO at the enrol path must not block the open, and so must not hold the lock."""
+
+    def setUp(self):
+        super().setUp()
+        os.mkfifo(self.config.enrol_path, 0o600)
+        self.addCleanup(self.release_reader)
+
+    def release_reader(self):
+        """Open the write end without blocking, so a reader stuck in open() can go on."""
+        with contextlib.suppress(OSError):
+            os.close(os.open(self.config.enrol_path, os.O_WRONLY | os.O_NONBLOCK))
+
+    def test_load_enrol_file_returns_promptly_and_refuses_a_fifo(self):
+        outcome = []
+
+        def attempt():
+            try:
+                enrol.load_enrol_file(self.config.enrol_path)
+                outcome.append("loaded")
+            except (OSError, ValueError) as err:
+                outcome.append(type(err).__name__)
+
+        thread = threading.Thread(target=attempt, daemon=True)
+        thread.start()
+        thread.join(2)
+        self.assertFalse(thread.is_alive(), "load_enrol_file blocked on a FIFO")
+        self.assertEqual(len(outcome), 1)
+        self.assertNotEqual(outcome[0], "loaded")
+
+    def test_a_fifo_at_the_enrol_path_gives_the_constant_404_in_under_2_seconds(self):
+        started = time.monotonic()
+        resp = self.post_enrol(A.new_code())
+        self.assertEqual((resp.status, resp.body), (404, problems.NOT_FOUND))
+        self.assertLess(time.monotonic() - started, 2)
+
+    def test_the_lock_is_not_held_after_a_fifo(self):
+        self.post_enrol(A.new_code())
+        os.unlink(self.config.enrol_path)
+        code = A.new_code()
+        A.write_enrol(self.config.enrol_path, code)
+        started = time.monotonic()
+        resp = self.post_enrol(code)
+        self.assertEqual(resp.status, 204)
+        self.assertLess(time.monotonic() - started, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

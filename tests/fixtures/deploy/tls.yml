@@ -1,0 +1,29 @@
+http:
+  routers:
+    crewkit-status:
+      rule: "Host(`status.example.invalid`)"
+      entryPoints:
+        - "web-internal"
+      service: crewkit-status
+      middlewares:
+        - crewkit-status-allow
+        - crewkit-status-headers
+      tls:
+        certResolver: "example-resolver"
+  middlewares:
+    crewkit-status-allow:
+      ipAllowList:
+        sourceRange:
+          - "198.51.100.0/24"
+          - "2001:db8::/32"
+    crewkit-status-headers:
+      headers:
+        contentSecurityPolicy: "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        frameDeny: true
+        referrerPolicy: "no-referrer"
+        contentTypeNosniff: true
+  services:
+    crewkit-status:
+      loadBalancer:
+        servers:
+          - url: "http://192.0.2.10:8731"

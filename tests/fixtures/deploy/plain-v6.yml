@@ -1,0 +1,26 @@
+http:
+  routers:
+    crewkit-status:
+      rule: "Host(`ck.example.invalid`)"
+      entryPoints:
+        - "internal"
+      service: crewkit-status
+      middlewares:
+        - crewkit-status-allow
+        - crewkit-status-headers
+  middlewares:
+    crewkit-status-allow:
+      ipAllowList:
+        sourceRange:
+          - "192.0.2.0/24"
+    crewkit-status-headers:
+      headers:
+        contentSecurityPolicy: "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        frameDeny: true
+        referrerPolicy: "no-referrer"
+        contentTypeNosniff: true
+  services:
+    crewkit-status:
+      loadBalancer:
+        servers:
+          - url: "http://[2001:db8::10]:9000"

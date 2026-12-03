@@ -94,6 +94,41 @@ class StateTests(C.CollectCase):
         self.file.unlink()
         self.assertEqual(st.load_outbox(RELPATH), (None, []))
 
+    def test_a_bool_negative_or_non_int_cursor_reads_as_a_restart(self):
+        """P1.5 nit F4: inode and offset must be real ints (not bool) and not negative."""
+        st = self.open()
+        st.save_outbox(RELPATH, CURSOR, [VALID])
+        bad_cursors = [{"inode": True, "offset": 5}, {"inode": 7, "offset": False},
+                       {"inode": True, "offset": True}, {"inode": -1, "offset": 5},
+                       {"inode": 7, "offset": -1}, {"inode": 1.5, "offset": 5},
+                       {"inode": 7, "offset": 2.0}, {"inode": None, "offset": 5},
+                       {"inode": 7, "offset": None}, [7, 99], "7:99", 7]
+        for cursor in bad_cursors:
+            self.file.write_text(json.dumps({"cursor": cursor, "lines": [VALID]}), encoding="utf-8")
+            self.assertEqual(st.load_outbox(RELPATH), (None, []), cursor)
+
+    def test_a_zero_cursor_and_big_ints_are_still_accepted(self):
+        st = self.open()
+        for cursor in ({"inode": 0, "offset": 0}, {"inode": 2 ** 40, "offset": 2 ** 33}):
+            st.save_outbox(RELPATH, cursor, [VALID])
+            self.assertEqual(st.load_outbox(RELPATH), (cursor, [VALID]))
+
+    def test_lines_that_are_not_a_list_of_str_read_as_a_restart(self):
+        st = self.open()
+        st.save_outbox(RELPATH, CURSOR, [VALID])
+        for lines in ("text", None, {"a": VALID}, [VALID, None], [VALID, 7], [VALID, ["x"]], [VALID, {"x": "y"}]):
+            self.file.write_text(json.dumps({"cursor": CURSOR, "lines": lines}), encoding="utf-8")
+            self.assertEqual(st.load_outbox(RELPATH), (None, []), lines)
+
+    def test_an_oserror_on_read_restarts_instead_of_raising(self):
+        st = self.open()
+        st.save_outbox(RELPATH, CURSOR, [VALID])
+        self.file.unlink()
+        self.file.mkdir()  # reading a directory raises an OSError that is not FileNotFoundError
+        self.assertEqual(st.load_outbox(RELPATH), (None, []))
+        with mock.patch("builtins.open", side_effect=PermissionError("denied")):
+            self.assertEqual(st.load_outbox(RELPATH), (None, []))
+
     def test_an_odd_relpath_stays_inside_the_lines_dir(self):
         st = self.open()
         for odd in ("../evil", "a/b", "", ".", "..", "x\x00y", "a\\b", "/etc/passwd"):
