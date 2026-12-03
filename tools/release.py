@@ -43,8 +43,8 @@ def _git(repo: Path, *args: str) -> bytes:
 
 
 def _tracked(repo: Path) -> dict:
-    """{name: mode} for every file in the HEAD commit (git ls-tree -r -z --name-only is not used, so
-    the mode is known and links can be refused). ValueError when git cannot say."""
+    """{name: mode} for every file in the HEAD commit, from git ls-tree -r -z HEAD so each file's
+    mode is known and links can be refused. ValueError when git cannot say."""
     try:
         text = _git(repo, "ls-tree", "-r", "-z", "HEAD").decode("utf-8")
         found = {}
@@ -59,8 +59,7 @@ def _tracked(repo: Path) -> dict:
 
 def _blob(repo: Path, name: str) -> bytes:
     """The bytes of name in the HEAD commit, never the working tree."""
-    res = _git(repo, "show", f"HEAD:{name}")
-    return res
+    return _git(repo, "cat-file", "blob", f"HEAD:{name}")
 
 
 def _shipped(name: str) -> bool:
