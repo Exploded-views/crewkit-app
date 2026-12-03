@@ -187,6 +187,22 @@ class DeterminismTests(ReleaseCase):
         two, _ = self.build(out="two")
         self.assertNotEqual(one.read_bytes(), two.read_bytes())
 
+    def test_an_uncommitted_edit_to_a_shipped_file_is_not_shipped(self):
+        # F2: the release reads blobs from HEAD, so a dirty checkout cannot leak edits.
+        before, _ = self.build(out="before")
+        (self.repo / "deploy/deploy.example.toml").write_bytes(b'hostname = "real-host.invalid"\n')
+        (self.repo / "web/app.js").write_bytes(b"// dirty\n")
+        self.assertIn("deploy/deploy.example.toml", git(self.repo, "status", "--porcelain"))
+        try:
+            after, _ = self.build(out="after")
+        except ValueError:
+            return
+        with tarfile.open(after, "r:gz") as tar:
+            self.assertEqual(tar.extractfile("deploy/deploy.example.toml").read(), FILES["deploy/deploy.example.toml"][0])
+            self.assertEqual(tar.extractfile("web/app.js").read(), FILES["web/app.js"][0])
+        self.assertNotIn(b"real-host.invalid", gzip_bytes(after))
+        self.assertEqual(before.read_bytes(), after.read_bytes())
+
     def test_the_unshipped_files_do_not_change_the_bytes(self):
         one, _ = self.build(out="one")
         (self.repo / "README.md").write_bytes(b"# changed\n")
@@ -297,6 +313,7 @@ class CliTests(ReleaseCase):
         self.assertFalse((self.tmp / "cli").exists() and any((self.tmp / "cli").iterdir()))
 
 
+@unittest.skipUnless(shutil.which("git") and (REPO / ".git").exists(), "needs git and a git checkout")
 class RealRepoTests(unittest.TestCase):
     def test_the_real_tree_builds_a_release_with_the_expected_files_and_none_of_the_rest(self):
         with tempfile.TemporaryDirectory() as out:

@@ -146,7 +146,8 @@ class ShapeTests(unittest.TestCase):
 class PrivateNetworkTests(unittest.TestCase):
     def test_private_networks_up_to_slash_8_and_slash_32_are_accepted(self):
         for cidrs in (["10.0.0.0/8"], ["192.168.1.0/24"], ["10.8.0.0/24"], ["172.16.0.0/12"], ["192.168.0.0/16"],
-                      ["fd00:abcd::/48"], ["fd00::/32"], ["2001:db8::/32"], ["10.8.0.0/24", "fd00:abcd::/48"]):
+                      ["fd00:abcd::/48"], ["fd00::/32"], ["2001:db8::/32"], ["10.8.0.0/24", "fd00:abcd::/48"],
+                      ["100.64.0.0/10"], ["100.101.102.103/32"], ["100.64.0.0/10", "192.168.1.0/24"]):
             doc = dict(TLS, allow_cidrs=cidrs)
             render.validate(doc)
             text = render.render(doc)[TRAEFIK]
@@ -211,7 +212,7 @@ class RefusalTests(unittest.TestCase):
         # F1: ::ffff:0:0/96 overlaps all of IPv4 for a Go ipAllowList; public and very wide ranges are refused too.
         for cidr in ("::ffff:0.0.0.0/96", "::ffff:0:0/96", "::ffff:192.0.2.0/120", "::ffff:10.0.0.0/104",
                      "::ffff:8.8.8.0/120", "8.8.8.0/24", "1.1.1.1/32", "2000::/3", "2606:4700::/32",
-                     "128.0.0.0/1", "10.0.0.0/7", "8.0.0.0/5", "100.64.0.0/10", "fc00::/7", "fe80::/10",
+                     "128.0.0.0/1", "10.0.0.0/7", "8.0.0.0/5", "100.0.0.0/10", "100.128.0.0/9", "fc00::/7", "fe80::/10",
                      "fd00::/16", "fd00::/31"):
             self.refuse(f"allow_cidrs={cidr!r}", allow_cidrs=[cidr])
             self.refuse(f"allow_cidrs=[ok, {cidr!r}]", allow_cidrs=["198.51.100.0/24", cidr])
@@ -379,6 +380,7 @@ class ServerConfigTests(unittest.TestCase):
             self.assertEqual(res.returncode, 2, (label, res.stderr))
             self.assertEqual(len(res.stderr.strip().splitlines()), 1, (label, res.stderr))
             self.assertNotIn("Traceback", res.stderr)
+            self.assertFalse(res.stderr.startswith("usage:"), (label, res.stderr))
             self.assertNotIn("SENTINEL", res.stderr + res.stdout)
             self.assertFalse(self.out.exists() and any(self.out.rglob("*")), label)
 
@@ -387,6 +389,7 @@ class ServerConfigTests(unittest.TestCase):
             res = self.run_cli(TLS, path)
             self.assertEqual(res.returncode, 2, res.stderr)
             self.assertNotIn("Traceback", res.stderr)
+            self.assertFalse(res.stderr.startswith("usage:"), res.stderr)
             self.assertFalse(self.out.exists() and any(self.out.rglob("*")))
 
 
