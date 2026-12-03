@@ -118,6 +118,17 @@ class RunCase(C.CollectCase):
     def state_file(self, *parts) -> Path:
         return self.state_dir.joinpath(*parts)
 
+    def saved(self, crew, owner) -> dict:
+        """The per-outbox state file as JSON: {"cursor": {inode, offset}, "lines": [...]}."""
+        return json.loads(self.cache(crew, owner).read_text(encoding="utf-8"))
+
+    def state_bytes(self) -> dict:
+        return {p.relative_to(self.state_dir).as_posix(): p.read_bytes()
+                for p in self.state_dir.rglob("*") if p.is_file()}
+
+    def bodies(self) -> dict:
+        return {p["client"]: p["body"] for p in self.posts}
+
 
 class EndToEndTests(RunCase):
     def test_first_run_posts_every_feed_and_all_are_accepted(self):
@@ -167,29 +178,33 @@ class EndToEndTests(RunCase):
             hits = [ln for ln in self.logs
                     if re.search(rf"\bclient={client} status=204 items={n_items} open={n_open}$", ln)]
             self.assertEqual(len(hits), 1, (client, self.logs))
+        self.assertFalse([ln for ln in self.logs if ln.startswith("skipped")], self.logs)
         self.assert_quiet()
 
     def test_state_files_are_private_and_hold_only_valid_lines(self):
         self.main()
         self.assertEqual(os.stat(self.state_dir).st_mode & 0o777, 0o700)
-        for name in ("cursors.json", "first_seen.json"):
-            self.assertEqual(os.stat(self.state_file(name)).st_mode & 0o777, 0o600, name)
-        # F2: the cache is keyed by the outbox path (sha256 of it relative to the root), not the owner
-        found = outbox.discover(str(self.crew_root))
+        self.assertEqual(os.stat(self.state_file("first_seen.json")).st_mode & 0o777, 0o600)
+        self.assertEqual(os.stat(self.state_file("lines")).st_mode & 0o777, 0o700)
+        # P1.3b: the cursor lives in each outbox's own file; there is no cursors.json
+        self.assertFalse(self.state_file("cursors.json").exists())
+        self.assertEqual(sorted(p.name for p in self.state_dir.iterdir()), ["first_seen.json", "lines"])
+        # the file is keyed by the outbox path (sha256 of it relative to the root), not the owner
+        found = outbox.scan(str(self.crew_root), C.OWNERS)[0]
         self.assertEqual(sorted(p.name for p in self.state_file("lines").iterdir()),
                          sorted(C.cache_name(src, self.crew_root) for _, src in found))
         for owner, src in found:
             path = self.state_file("lines", C.cache_name(src, self.crew_root))
             self.assertEqual(os.stat(path).st_mode & 0o777, 0o600, owner)
-            self.assertEqual(path.read_text(encoding="utf-8").count("\n"), C.VALID_TOTALS[owner], owner)
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(sorted(saved), ["cursor", "lines"], owner)
+            st = os.stat(src)
+            self.assertEqual(saved["cursor"], {"inode": st.st_ino, "offset": st.st_size}, owner)
+            self.assertEqual(len(saved["lines"]), C.VALID_TOTALS[owner], owner)
+            self.assertTrue(all(isinstance(text, str) and run.envelope.parse(text) is not None
+                                for text in saved["lines"]), owner)
         self.assertNotIn("SKIPPED-owner-file", "".join(
             p.read_text(encoding="utf-8") for p in self.state_dir.rglob("*") if p.is_file()))
-        cursors = json.loads(self.state_file("cursors.json").read_text())
-        found = outbox.discover(str(self.crew_root))
-        self.assertEqual(sorted(cursors), sorted(path for _, path in found))
-        for _, path in found:
-            st = os.stat(path)
-            self.assertEqual(cursors[path], {"inode": st.st_ino, "offset": st.st_size})
         first = json.loads(self.state_file("first_seen.json").read_text())
         for ident in C.OB_IDS:
             self.assertEqual(first[ident], C.NOW_S, ident)
@@ -230,7 +245,7 @@ class EndToEndTests(RunCase):
         self.assertEqual(self.store.counts(list(A.ALL_CLIENTS))["ev"], 6)
         self.assertEqual(self.store.counts(list(A.ALL_CLIENTS))["client-a"], 3)
         self.assertIn("ob:el-105", {i["id"] for i in self.store.items(["ev"])})
-        self.assertEqual(self.cache("ev", "ev-lane-1").read_text().count("\n"),
+        self.assertEqual(len(json.loads(self.cache("ev", "ev-lane-1").read_text())["lines"]),
                          C.VALID_TOTALS["ev-lane-1"] + 1)
         first = json.loads(self.state_file("first_seen.json").read_text())
         self.assertEqual(first["ob:el-105"], "2026-12-02T12:01:00Z")
@@ -247,10 +262,11 @@ class EndToEndTests(RunCase):
         self.assertEqual(self.main(), 0)
         titles = {i["id"]: i["title"] for i in self.store.items(["ev"])}
         self.assertEqual(titles["ob:em-101"], "pick channel")
-        cache = self.cache("ev", "ev-lane-2").read_text(encoding="utf-8")
-        self.assertEqual(cache.count("\n"), 1)
-        self.assertIn("pick channel", cache)
-        self.assertNotIn("release channel", cache)
+        saved = self.saved("ev", "ev-lane-2")
+        self.assertEqual(len(saved["lines"]), 1)
+        self.assertIn("pick channel", saved["lines"][0])
+        self.assertNotIn("release channel", json.dumps(saved))
+        self.assertEqual(saved["cursor"]["offset"], src.stat().st_size)
 
 
 class ReviewFindingTests(RunCase):
@@ -264,7 +280,8 @@ class ReviewFindingTests(RunCase):
         self.assertNotIn("ob:el-101", {i["id"] for i in self.store.items(["ev"])})
         stored = "".join(p.read_text(encoding="utf-8") for p in self.state_dir.rglob("*") if p.is_file())
         self.assertNotIn("choose retry policy", stored)
-        self.assertNotIn("ev-lane-1", "".join(json.loads(self.state_file("cursors.json").read_text())))
+        self.assertFalse(self.cache("ev", "ev-lane-1").exists())  # a skipped outbox gets no state file
+        self.assertFalse(self.state_file("cursors.json").exists())
 
     def test_a_skipped_duplicate_does_not_damage_or_double_the_cache(self):
         self.main()
@@ -343,24 +360,40 @@ class StateConsistencyTests(RunCase):
         return [t for t in src.read_text(encoding="utf-8").splitlines() if run.envelope.parse(t) is not None]
 
     def cached(self, crew, owner):
-        return [json.loads(t) for t in self.cache(crew, owner).read_text(encoding="utf-8").splitlines()]
+        return self.saved(crew, owner)["lines"]
 
-    def test_lost_cursors_never_duplicate_the_cache(self):
+    def test_a_lost_or_unreadable_outbox_state_file_is_rebuilt_equal_never_duplicated(self):
         self.assertEqual(self.main(), 0)
         before = self.cache("ev", "ev-lane-1").read_bytes()
-        self.state_file("cursors.json").unlink()
-        self.now += timedelta(minutes=15)
+        others = self.state_bytes()
+        for label, damage in (("deleted", lambda p: p.unlink()),
+                              ("garbage", lambda p: p.write_bytes(b"{not json")),
+                              ("empty", lambda p: p.write_bytes(b""))):
+            damage(self.cache("ev", "ev-lane-1"))
+            self.now += timedelta(minutes=15)
+            self.assertEqual(self.main(), 0, label)
+            self.assertEqual(self.cache("ev", "ev-lane-1").read_bytes(), before, label)
+            self.assertEqual(self.cached("ev", "ev-lane-1"), self.valid_lines("ev", "ev-lane-1"), label)
+            self.assertEqual(self.state_bytes(), others, label)  # the others were never touched
+        self.assertFalse(self.state_file("cursors.json").exists())
+
+    def test_the_cache_is_read_back_from_the_outbox_file_found_by_its_path(self):
         self.assertEqual(self.main(), 0)
-        self.assertEqual(self.cache("ev", "ev-lane-1").read_bytes(), before)
-        self.assertEqual(self.cached("ev", "ev-lane-1"), self.valid_lines("ev", "ev-lane-1"))
+        saved = self.saved("ev", "ev-lane-1")
+        planted = {"cursor": saved["cursor"], "lines": saved["lines"] + [EXTRA_EV]}
+        self.cache("ev", "ev-lane-1").write_text(json.dumps(planted), encoding="utf-8")
+        self.now += timedelta(seconds=60)
+        self.assertEqual(self.main(), 0)  # the cursor is current, so the planted line is kept, not re-read
+        self.assertEqual(self.saved("ev", "ev-lane-1"), planted)
+        self.assertIn("ob:el-120", {i["id"] for i in self.store.items(["ev"])})
 
     def test_an_outbox_swapped_for_a_symlink_after_the_scan_aborts_before_any_write(self):
         target = self.crew_root / "ev" / "outbox" / "ev-lane-2.md"
         other = self.crew_root / "ca" / "outbox" / "ca-lane-1.md"
         real_scan = outbox.scan
 
-        def swap(root):
-            found = real_scan(root)
+        def swap(root, owners):
+            found = real_scan(root, owners)
             target.unlink()
             os.symlink(other, target)
             return found
@@ -371,6 +404,189 @@ class StateConsistencyTests(RunCase):
         self.assertIn("abort error=UnsafeOutbox", self.logs)
         self.assertFalse(self.state_file("lines").exists() and any(self.state_file("lines").iterdir()))
         self.assert_quiet()
+
+
+    def test_a_crew_dir_swapped_for_a_symlink_after_the_scan_aborts_before_any_write(self):
+        real_scan = outbox.scan
+        moved = self.crew_root / "ev-moved"
+
+        def swap(root, owners):
+            found = real_scan(root, owners)
+            os.rename(self.crew_root / "ev", moved)
+            os.symlink(moved, self.crew_root / "ev")
+            return found
+
+        with mock.patch.object(outbox, "scan", swap):
+            self.assertEqual(self.main(), 1)
+        self.assertEqual(self.posts, [])
+        self.assertIn("abort error=UnsafeOutbox", self.logs)
+        self.assertEqual(self.state_bytes() if self.state_dir.exists() else {}, {})
+        self.assert_quiet()
+
+    def test_an_outbox_dir_swapped_for_a_symlink_after_the_scan_aborts_before_any_write(self):
+        real_scan = outbox.scan
+        moved = self.crew_root / "hub" / "outbox-moved"
+
+        def swap(root, owners):
+            found = real_scan(root, owners)
+            os.rename(self.crew_root / "hub" / "outbox", moved)
+            os.symlink(moved, self.crew_root / "hub" / "outbox")
+            return found
+
+        with mock.patch.object(outbox, "scan", swap):
+            self.assertEqual(self.main(), 1)
+        self.assertEqual(self.posts, [])
+        self.assertIn("abort error=UnsafeOutbox", self.logs)
+        self.assertEqual(self.state_bytes() if self.state_dir.exists() else {}, {})
+        self.assert_quiet()
+
+
+EXTRA_EV = "el-120@1 ask to=owner scope=mac needs=owner due=2026-12-02T13:00Z by=ev-lane-1 | one more ask"
+EXTRA_CA = "ca-120@1 ask to=owner scope=mac needs=owner due=2026-12-02T13:00Z by=ca-lane-1 | another ask"
+IMPOSTOR = "ca-199@1 ask to=owner scope=mac needs=owner due=2026-12-02T13:00Z by=ca-lane-1 | IMPOSTOR-ask"
+
+
+class OwnerBindingTests(RunCase):
+    """An outbox is read only from the crew dir its owner is bound to."""
+
+    def plant_ca_copy_under_ev(self):
+        src = self.crew_root / "ca" / "outbox" / "ca-lane-1.md"
+        copy = self.crew_root / "ev" / "outbox" / "ca-lane-1.md"
+        copy.write_bytes(src.read_bytes() + (IMPOSTOR + "\n").encode())
+        return copy
+
+    def test_an_unbound_copy_of_a_walled_lane_outbox_changes_nothing_and_is_counted(self):
+        self.assertEqual(self.main(), 0)
+        baseline = self.bodies()
+        files = self.state_bytes()
+        counts = self.store.counts(list(A.ALL_CLIENTS))
+        self.posts.clear()
+        self.logs.clear()
+        self.plant_ca_copy_under_ev()
+        self.assertEqual(self.main(), 0)  # same clock: stale, and stale is not a failure
+        self.assertEqual(self.bodies(), baseline)  # the feeds are identical to the baseline run
+        self.assertEqual(self.store.counts(list(A.ALL_CLIENTS)), counts)
+        self.assertEqual(self.logs.count("skipped unbound=1"), 1, self.logs)
+        self.assertFalse([ln for ln in self.logs if "duplicate_owners" in ln], self.logs)
+        self.assertNotIn("ca-lane-1", self.log_text())
+        self.assertEqual(self.state_bytes(), files)
+        self.assertNotIn("IMPOSTOR", self.log_text() + self.dump_store())
+        self.assertNotIn(b"IMPOSTOR", b"".join(self.state_bytes().values()))
+
+    def test_an_unbound_copy_present_from_the_first_run_changes_nothing(self):
+        self.assertEqual(self.main(), 0)
+        baseline = self.bodies()
+        self.posts.clear()
+        self.logs.clear()
+        self.plant_ca_copy_under_ev()
+        self.doc["state"]["dir"] = str(self.tmp / "hub-state-2")  # a first read, no cursor
+        C.write_portfolio(self.pf, self.doc)
+        self.assertEqual(self.main(), 0)
+        self.assertEqual(self.bodies(), baseline)
+        self.assertEqual(self.logs.count("skipped unbound=1"), 1, self.logs)
+        self.assertNotIn(b"IMPOSTOR", b"".join(p.read_bytes() for p in (self.tmp / "hub-state-2").rglob("*")
+                                               if p.is_file()))
+
+    def test_an_unbound_copy_of_a_bound_stem_cannot_silence_the_bound_outbox(self):
+        src = self.crew_root / "ev" / "outbox" / "ev-lane-1.md"
+        (self.crew_root / "ca" / "outbox" / "ev-lane-1.md").write_bytes(src.read_bytes())
+        self.assertEqual(self.main(), 0)
+        self.assertIn("ob:el-101", {i["id"] for i in self.store.items(["ev"])})
+        self.assertEqual(self.logs.count("skipped unbound=1"), 1, self.logs)
+        self.assertFalse([ln for ln in self.logs if "duplicate_owners" in ln], self.logs)
+        self.assertEqual(self.store.counts(list(A.ALL_CLIENTS)),
+                         {"ev": 5, "client-a": 2, "client-b": 1, "unattributed": 1})
+
+    def test_an_owner_missing_from_the_binding_reads_nothing(self):
+        del self.doc["outboxes"]["owners"]["hub-1"]
+        C.write_portfolio(self.pf, self.doc)
+        self.assertEqual(self.main(), 0)
+        ids = {i["id"] for i in self.store.items(list(A.ALL_CLIENTS))}
+        self.assertFalse([i for i in ids if i.startswith("ob:hx-")], ids)
+        self.assertFalse(self.state_file("lines", C.cache_name(
+            self.crew_root / "hub" / "outbox" / "hub-1.md", self.crew_root)).exists())
+
+    def test_a_portfolio_without_owners_aborts_before_any_work(self):
+        del self.doc["outboxes"]["owners"]
+        C.write_portfolio(self.pf, self.doc)
+        self.assertEqual(self.main(), 1)
+        self.assertEqual(self.logs, ["abort error=ValueError"])
+        self.assertEqual(self.posts, [])
+        self.assertEqual(self.gh_calls, [])
+        self.assertFalse(self.state_dir.exists())
+
+    def test_no_unbound_log_line_when_every_stem_is_bound(self):
+        self.main()
+        self.assertFalse([ln for ln in self.logs if ln.startswith("skipped")], self.logs)
+
+
+class AtomicStateTests(RunCase):
+    """Every outbox's cursor and cache change together, or not at all, and never duplicate."""
+
+    def grow(self, crew, owner, text):
+        with open(self.crew_root / crew / "outbox" / (owner + ".md"), "ab") as handle:
+            handle.write((text + "\n").encode())
+
+    def fail_on(self, crew, owner):
+        real_replace = os.replace
+        target = C.cache_name(self.crew_root / crew / "outbox" / (owner + ".md"), self.crew_root)
+
+        def flaky(src, dst, *args, **kwargs):
+            if os.path.basename(os.fspath(dst)) == target:
+                raise OSError("disk full")
+            return real_replace(src, dst, *args, **kwargs)
+
+        return mock.patch("os.replace", flaky)
+
+    def no_temp_files(self):
+        return [p for p in self.state_dir.rglob("*") if p.name.startswith(".tmp")]
+
+    def test_a_failed_write_of_the_second_outbox_leaves_every_state_file_as_it_was(self):
+        self.assertEqual(self.main(), 0)
+        self.grow("ev", "ev-lane-1", EXTRA_EV)  # the second outbox in sorted order is the one that grew
+        before = self.state_bytes()
+        self.posts.clear()
+        self.now += timedelta(seconds=60)
+        with self.fail_on("ev", "ev-lane-1"):
+            self.assertEqual(self.main(), 1)
+        self.assertEqual(self.posts, [])
+        self.assertEqual(self.state_bytes(), before)  # no cursors.json appears; nothing half-written
+        self.assertEqual(self.no_temp_files(), [])
+        self.now += timedelta(seconds=60)
+        self.assertEqual(self.main(), 0)  # the next run converges, without a duplicate line
+        valid = [t for t in (self.crew_root / "ev" / "outbox" / "ev-lane-1.md").read_text(
+            encoding="utf-8").splitlines() if run.envelope.parse(t) is not None]
+        self.assertEqual(self.saved("ev", "ev-lane-1")["lines"], valid)
+        self.assertIn(EXTRA_EV, valid)
+
+    def test_a_failure_part_way_leaves_each_outbox_fully_old_or_fully_new(self):
+        self.assertEqual(self.main(), 0)
+        old = {k: self.cache(*k).read_bytes() for k in (("ca", "ca-lane-1"), ("ev", "ev-lane-1"))}
+        self.grow("ca", "ca-lane-1", EXTRA_CA)
+        self.grow("ev", "ev-lane-1", EXTRA_EV)
+        self.posts.clear()
+        self.now += timedelta(seconds=60)
+        with self.fail_on("ev", "ev-lane-1"):
+            self.assertEqual(self.main(), 1)
+        self.assertEqual(self.posts, [])
+        self.assertEqual(self.no_temp_files(), [])
+        self.assertFalse(self.state_file("cursors.json").exists())
+        self.assertEqual(self.cache("ev", "ev-lane-1").read_bytes(), old[("ev", "ev-lane-1")])
+        ca = self.saved("ca", "ca-lane-1")
+        src = self.crew_root / "ca" / "outbox" / "ca-lane-1.md"
+        if self.cache("ca", "ca-lane-1").read_bytes() == old[("ca", "ca-lane-1")]:
+            self.assertNotIn(EXTRA_CA, ca["lines"])
+        else:  # fully new: the cursor and the lines moved together
+            self.assertEqual(ca["lines"].count(EXTRA_CA), 1)
+            self.assertEqual(ca["cursor"]["offset"], src.stat().st_size)
+        self.now += timedelta(seconds=60)
+        self.assertEqual(self.main(), 0)
+        for crew, owner, extra in (("ca", "ca-lane-1", EXTRA_CA), ("ev", "ev-lane-1", EXTRA_EV)):
+            saved = self.saved(crew, owner)
+            self.assertEqual(saved["lines"].count(extra), 1, owner)
+            self.assertEqual(saved["cursor"]["offset"],
+                             (self.crew_root / crew / "outbox" / (owner + ".md")).stat().st_size)
+            self.assertEqual(len(saved["lines"]), C.VALID_TOTALS[owner] + 1, owner)  # nothing doubled
 
 
 class FailurePathTests(RunCase):

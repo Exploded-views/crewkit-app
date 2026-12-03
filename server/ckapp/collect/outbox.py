@@ -14,28 +14,19 @@ import stat
 from ..fold import RESERVED_OUTBOX
 
 
-def discover(root: str) -> list[tuple[str, str]]:
-    """Sorted (owner, path) pairs for <root>/*/outbox*/*.md; see scan."""
-    return scan(root)[0]
+def discover(root: str, owners: dict[str, str]) -> list[tuple[str, str]]:
+    """Sorted (owner, path) pairs for <root>/<owners[owner]>/outbox*/<owner>.md; see scan."""
+    return scan(root, owners)[0]
 
 
-def scan(root: str) -> tuple[list[tuple[str, str]], int]:
-    """Return (outboxes, duplicate_owners): sorted (owner, path) pairs, and how many owners were skipped.
+def scan(root: str, owners: dict[str, str]) -> tuple[list[tuple[str, str]], int, int]:
+    """Return (outboxes, duplicate_owners, unbound).
 
-    owner is the file stem. Only .md files directly in a directory whose name starts with
-    "outbox", directly under a child of root, are found. A file whose stem is "owner" is
-    skipped, and so is any path with a symlink in it (or whose real path is outside root). An
-    owner found at more than one path is skipped at every path and counted once.
-    Sorted by (owner, path).
+    P1.3b: only <root>/<owners[o]>/outbox*/<o>.md is read; a stem under a crew dir it is not
+    bound to is ignored and counted in unbound; a stem found twice inside the bound crew dir is
+    skipped at both paths and counted once in duplicate_owners. Not implemented yet.
     """
-    real_root = os.path.realpath(root)
-    pattern = os.path.join(glob.escape(root), "*", "outbox*", "*.md")
-    paths = [path for path in glob.glob(pattern) if _plain(path, root, real_root)]
-    owners = [(os.path.splitext(os.path.basename(path))[0], path) for path in paths]
-    owners = [pair for pair in owners if pair[0] != RESERVED_OUTBOX]
-    seen = collections.Counter(owner for owner, _ in owners)
-    found = sorted(pair for pair in owners if seen[pair[0]] == 1)
-    return found, sum(1 for count in seen.values() if count > 1)
+    raise NotImplementedError("P1.3b: scan(root, owners)")
 
 
 def _plain(path: str, root: str, real_root: str) -> bool:
@@ -47,39 +38,14 @@ class UnsafeOutbox(Exception):
     """An outbox path that is a link, or not a regular file, at the moment it is opened."""
 
 
-def read_new(path: str, cursor: dict | None) -> tuple[list[str], dict, bool]:
-    """Return (lines, new_cursor, reset): the complete lines after the cursor, without their newline.
+def read_new(root: str, relpath: str, cursor: dict | None) -> tuple[list[str], dict, bool]:
+    """Like the P1.3 read_new, but walks relpath from root one component at a time without links.
 
-    Opens the file 'rb' only and never writes, renames, truncates or touches it. Seeks to the
-    cursor offset and consumes only complete lines (ending in a newline); a partial last line is
-    left for the next call, so the new offset sits after the last newline read. reset is true when
-    the cursor no longer fits the file (another inode, or the file shrank), judged from the one
-    fstat of the open file; the read then restarts at offset 0 and the caller drops that
-    outbox's cached lines. A cursor of None is not a reset. Each line is decoded as utf-8 with errors="replace"
-    after the whole line is read (a character split across a partial tail is never broken).
-    The new cursor carries the file's current inode and the new offset.
-
-    The open itself refuses a final-component link (O_NOFOLLOW) and anything but a regular file
-    (O_NONBLOCK keeps a FIFO from blocking), raising UnsafeOutbox, so a file swapped for a link
-    after discovery is never read.
+    P1.3b: root is opened O_RDONLY|O_DIRECTORY, each directory component with O_NOFOLLOW and
+    dir_fd, the file with O_RDONLY|O_NOFOLLOW|O_NONBLOCK; any link or non-directory raises
+    UnsafeOutbox; every fd is closed. Not implemented yet.
     """
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    except OSError as err:
-        if err.errno == errno.ELOOP:
-            raise UnsafeOutbox("outbox is a link") from None
-        raise
-    with open(fd, "rb") as handle:
-        info = os.fstat(handle.fileno())
-        if not stat.S_ISREG(info.st_mode):
-            raise UnsafeOutbox("outbox is not a regular file")
-        reset = _stale(info, cursor)
-        start = 0 if cursor is None or reset else cursor["offset"]
-        handle.seek(start)
-        data = handle.read()
-    complete = data[: data.rfind(b"\n") + 1]
-    lines = [raw.decode("utf-8", errors="replace") for raw in complete.split(b"\n")[:-1]]
-    return lines, {"inode": info.st_ino, "offset": start + len(complete)}, reset
+    raise NotImplementedError("P1.3b: read_new(root, relpath, cursor)")
 
 
 def _stale(info: os.stat_result, cursor: dict | None) -> bool:

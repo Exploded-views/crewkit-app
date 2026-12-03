@@ -13,10 +13,11 @@ except ImportError:
 
 from ckapp.collect import state
 
+RELPATH = "ev/outbox/ev-lane-1.md"
+CURSOR = {"inode": 7, "offset": 99}
 VALID = "el-101@1 ask to=owner scope=crewkit-app#21 needs=owner due=2026-12-01T10:15Z by=ev-lane-1 | choose retry policy"
 ODD = ('el-110@1 ask to=owner scope=mac needs=owner due=2026-12-01T10:15Z by=ev-lane-1 | '
        'say "hi" café \\ back ' + chr(0x2028) + ' end')
-FREE = "remember to check the dashboard before the call"
 
 
 def mode(path) -> int:
@@ -28,6 +29,7 @@ class StateTests(C.CollectCase):
         super().setUp()
         self.root = self.crew()
         self.dir = self.tmp / "hub-state"
+        self.file = self.dir / "lines" / C.cache_name(self.root / RELPATH, self.root)
 
     def open(self, **kw):
         return state.State(str(self.dir), str(self.root), **kw)
@@ -35,13 +37,11 @@ class StateTests(C.CollectCase):
     def test_modes_are_0700_and_0600_even_under_a_loose_umask(self):
         self.addCleanup(os.umask, os.umask(0))
         st = self.open()
-        st.save_cursors({"p": {"inode": 1, "offset": 2}})
         st.save_first_seen({"ob:el-101": C.NOW_S})
-        st.append_lines("ev-lane-1", [VALID])
+        st.save_outbox(RELPATH, CURSOR, [VALID])
         self.assertEqual(mode(self.dir), 0o700)
         self.assertEqual(mode(self.dir / "lines"), 0o700)
-        for path in (self.dir / "cursors.json", self.dir / "first_seen.json",
-                     self.dir / "lines" / "ev-lane-1.jsonl"):
+        for path in (self.dir / "first_seen.json", self.file):
             self.assertEqual(mode(path), 0o600, path)
 
     def test_an_existing_loose_dir_is_tightened(self):
@@ -50,83 +50,87 @@ class StateTests(C.CollectCase):
         self.open()
         self.assertEqual(mode(self.dir), 0o700)
 
-    def test_cursors_and_first_seen_round_trip(self):
+    def test_first_seen_round_trips(self):
         st = self.open()
-        self.assertEqual(st.cursors(), {})
         self.assertEqual(st.first_seen(), {})
-        cursors = {"/x/outbox/a.md": {"inode": 7, "offset": 99}}
         stamps = {"ob:el-101": C.NOW_S, "gh:example-org/crewkit-app#12": "2026-12-01T21:00:00Z"}
-        st.save_cursors(cursors)
         st.save_first_seen(stamps)
-        again = self.open()
-        self.assertEqual(again.cursors(), cursors)
-        self.assertEqual(again.first_seen(), stamps)
-        self.assertEqual(json.loads((self.dir / "cursors.json").read_text()), cursors)
+        self.assertEqual(self.open().first_seen(), stamps)
         self.assertEqual(json.loads((self.dir / "first_seen.json").read_text()), stamps)
 
-    def test_lines_keep_only_valid_envelope_lines_as_json_strings(self):
+    def test_an_outbox_round_trips_as_one_file_holding_cursor_and_lines(self):
         st = self.open()
-        self.assertEqual(st.lines("ev-lane-1"), [])
-        self.assertEqual(st.append_lines("ev-lane-1", [VALID, FREE, ODD]), 2)
-        self.assertEqual(st.append_lines("ev-lane-1", [FREE]), 0)
-        self.assertEqual(st.append_lines("ev-lane-1", [VALID]), 1)
-        self.assertEqual(st.lines("ev-lane-1"), [VALID, ODD, VALID])
-        self.assertEqual(self.open().lines("ev-lane-1"), [VALID, ODD, VALID])
-        raw = (self.dir / "lines" / "ev-lane-1.jsonl").read_bytes().split(b"\n")
-        self.assertEqual(raw[-1], b"")
-        self.assertEqual([json.loads(r) for r in raw[:-1]], [VALID, ODD, VALID])
-        self.assertEqual(st.lines("ev-lane-2"), [])
+        self.assertEqual(st.load_outbox(RELPATH), (None, []))
+        st.save_outbox(RELPATH, CURSOR, [VALID, ODD])
+        self.assertEqual(st.load_outbox(RELPATH), (CURSOR, [VALID, ODD]))
+        self.assertEqual(self.open().load_outbox(RELPATH), (CURSOR, [VALID, ODD]))
+        self.assertEqual(json.loads(self.file.read_text(encoding="utf-8")),
+                         {"cursor": CURSOR, "lines": [VALID, ODD]})
+        self.assertEqual(os.listdir(self.dir / "lines"), [self.file.name])
 
-    def test_drop_lines_removes_only_that_owners_cache(self):
+    def test_each_outbox_has_its_own_file_and_a_save_replaces_the_whole_file(self):
         st = self.open()
-        st.append_lines("ev-lane-1", [VALID])
-        st.append_lines("ev-lane-2", [VALID])
-        st.drop_lines("ev-lane-1")
-        self.assertEqual(st.lines("ev-lane-1"), [])
-        self.assertEqual(st.lines("ev-lane-2"), [VALID])
-        st.drop_lines("never-seen")
+        other = "ev/outbox/ev-lane-2.md"
+        st.save_outbox(RELPATH, CURSOR, [VALID])
+        st.save_outbox(other, {"inode": 8, "offset": 1}, [ODD])
+        st.save_outbox(RELPATH, {"inode": 9, "offset": 5}, [ODD])
+        self.assertEqual(st.load_outbox(RELPATH), ({"inode": 9, "offset": 5}, [ODD]))
+        self.assertEqual(st.load_outbox(other), ({"inode": 8, "offset": 1}, [ODD]))
+        self.assertEqual(len(os.listdir(self.dir / "lines")), 2)
 
-    def test_unsafe_owner_names_refused(self):
+    def test_a_missing_or_unreadable_outbox_file_reads_as_a_restart_from_zero(self):
         st = self.open()
-        for bad in ("../evil", "a/b", "", ".", "..", ".hidden", "x\x00y", "a\\b"):
-            with self.assertRaises(state.UnsafePath, msg=repr(bad)):
-                st.append_lines(bad, [VALID])
-            with self.assertRaises(state.UnsafePath, msg=repr(bad)):
-                st.lines(bad)
-            with self.assertRaises(state.UnsafePath, msg=repr(bad)):
-                st.drop_lines(bad)
+        good = {"cursor": CURSOR, "lines": [VALID]}
+        bad = [b"", b"{not json", b"\xff\xfe", b"[]", b"null", b"{}", b'{"cursor": null, "lines": []}',
+               json.dumps({"cursor": {"inode": 1}, "lines": []}).encode(),
+               json.dumps({"cursor": {"inode": "1", "offset": 2}, "lines": []}).encode(),
+               json.dumps({"cursor": CURSOR, "lines": "text"}).encode(),
+               json.dumps({"cursor": CURSOR, "lines": [VALID, 7]}).encode()]
+        st.save_outbox(RELPATH, CURSOR, [VALID])
+        self.assertEqual(json.loads(self.file.read_text()), good)
+        for raw in bad:
+            self.file.write_bytes(raw)
+            self.assertEqual(st.load_outbox(RELPATH), (None, []), raw)
+        self.file.unlink()
+        self.assertEqual(st.load_outbox(RELPATH), (None, []))
+
+    def test_an_odd_relpath_stays_inside_the_lines_dir(self):
+        st = self.open()
+        for odd in ("../evil", "a/b", "", ".", "..", "x\x00y", "a\\b", "/etc/passwd"):
+            st.save_outbox(odd, CURSOR, [VALID])
+            self.assertEqual(st.load_outbox(odd), (CURSOR, [VALID]), repr(odd))
         self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), ["crew", "hub-state"])
+        self.assertEqual(os.listdir(self.dir), ["lines"])
+        self.assertEqual(len(os.listdir(self.dir / "lines")), 8)
 
     def test_writes_are_atomic_through_os_replace(self):
         st = self.open()
         with mock.patch("os.replace", wraps=os.replace) as replace:
-            st.save_cursors({"p": {"inode": 1, "offset": 2}})
+            st.save_outbox(RELPATH, CURSOR, [VALID])
         self.assertEqual(replace.call_count, 1)
         src, dst = (os.fspath(a) for a in replace.call_args.args)
         self.assertNotEqual(src, dst)
-        self.assertEqual(os.path.basename(dst), "cursors.json")
-        self.assertEqual(os.path.realpath(os.path.dirname(src)), os.path.realpath(self.dir))
-        self.assertEqual(os.path.realpath(os.path.dirname(dst)), os.path.realpath(self.dir))
+        self.assertEqual(os.path.basename(dst), self.file.name)
+        self.assertEqual(os.path.realpath(os.path.dirname(src)), os.path.realpath(self.dir / "lines"))
+        self.assertEqual(os.path.realpath(os.path.dirname(dst)), os.path.realpath(self.dir / "lines"))
         self.assertFalse(os.path.exists(src))
 
     def test_a_failed_write_keeps_the_old_file_and_leaves_no_temp_file(self):
         st = self.open()
-        st.save_cursors({"p": {"inode": 1, "offset": 2}})
-        st.append_lines("ev-lane-1", [VALID])
+        st.save_first_seen({"ob:el-101": C.NOW_S})
+        st.save_outbox(RELPATH, CURSOR, [VALID])
         listing = sorted(os.listdir(self.dir)), sorted(os.listdir(self.dir / "lines"))
-        before = (self.dir / "cursors.json").read_bytes()
-        lines_before = (self.dir / "lines" / "ev-lane-1.jsonl").read_bytes()
+        before = self.file.read_bytes()
+        seen_before = (self.dir / "first_seen.json").read_bytes()
         with mock.patch("os.replace", side_effect=OSError("disk full")):
             with self.assertRaises(OSError):
-                st.save_cursors({"p": {"inode": 9, "offset": 9}})
+                st.save_outbox(RELPATH, {"inode": 9, "offset": 9}, [ODD])
             with self.assertRaises(OSError):
-                st.append_lines("ev-lane-1", [ODD])
-            with self.assertRaises(OSError):
-                st.save_first_seen({"ob:el-101": C.NOW_S})
-        self.assertEqual((self.dir / "cursors.json").read_bytes(), before)
-        self.assertEqual((self.dir / "lines" / "ev-lane-1.jsonl").read_bytes(), lines_before)
+                st.save_first_seen({"ob:el-102": C.NOW_S})
+        self.assertEqual(self.file.read_bytes(), before)
+        self.assertEqual((self.dir / "first_seen.json").read_bytes(), seen_before)
         self.assertEqual((sorted(os.listdir(self.dir)), sorted(os.listdir(self.dir / "lines"))), listing)
-        self.assertEqual(st.lines("ev-lane-1"), [VALID])
+        self.assertEqual(st.load_outbox(RELPATH), (CURSOR, [VALID]))
 
     def test_state_dir_inside_the_outbox_root_refused(self):
         for inside in (self.root, self.root / "ev" / "state", self.root / "ev" / "outbox" / "s"):
@@ -170,30 +174,27 @@ class StateTests(C.CollectCase):
     def test_the_source_tree_is_untouched_by_every_operation(self):
         before = C.tree_state(self.root)
         st = self.open()
-        st.save_cursors({"p": {"inode": 1, "offset": 2}})
         st.save_first_seen({"ob:el-101": C.NOW_S})
-        st.append_lines("ev-lane-1", [VALID, ODD])
-        st.drop_lines("ev-lane-1")
+        st.save_outbox(RELPATH, CURSOR, [VALID, ODD])
+        st.load_outbox(RELPATH)
         self.assertEqual(C.tree_state(self.root), before)
 
     def test_readonly_state_reads_empty_and_refuses_every_write(self):
         st = state.State(str(self.dir), str(self.root), readonly=True)
         self.assertFalse(self.dir.exists())
-        self.assertEqual(st.cursors(), {})
         self.assertEqual(st.first_seen(), {})
-        self.assertEqual(st.lines("ev-lane-1"), [])
-        for call in (lambda: st.save_cursors({}), lambda: st.save_first_seen({}),
-                     lambda: st.append_lines("ev-lane-1", [VALID]),
-                     lambda: st.drop_lines("ev-lane-1"),
+        self.assertEqual(st.load_outbox(RELPATH), (None, []))
+        for call in (lambda: st.save_first_seen({}),
+                     lambda: st.save_outbox(RELPATH, CURSOR, [VALID]),
                      lambda: st.write_atomic(str(self.dir / "x"), b"x")):
             with self.assertRaises(state.ReadOnly):
                 call()
         self.assertFalse(self.dir.exists())
 
     def test_readonly_state_reads_what_a_writer_saved(self):
-        self.open().append_lines("ev-lane-1", [VALID])
+        self.open().save_outbox(RELPATH, CURSOR, [VALID])
         ro = state.State(str(self.dir), str(self.root), readonly=True)
-        self.assertEqual(ro.lines("ev-lane-1"), [VALID])
+        self.assertEqual(ro.load_outbox(RELPATH), (CURSOR, [VALID]))
 
 
 class LinesDirTests(C.CollectCase):
