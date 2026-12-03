@@ -1,0 +1,103 @@
+{
+  "target": "server/ckapp/store.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_store",
+    "tests.test_ingest",
+    "tests.test_api"
+  ],
+  "mutants": [
+    {
+      "name": "rollback skipped",
+      "old": "                self._conn.execute(\"ROLLBACK\")\n",
+      "new": "                pass\n"
+    },
+    {
+      "name": "no transaction begun",
+      "old": "            self._conn.execute(\"BEGIN IMMEDIATE\")",
+      "new": "            self._conn.execute(\"SELECT 1\")"
+    },
+    {
+      "name": "commit skipped",
+      "old": "                self._conn.execute(\"COMMIT\")",
+      "new": "                pass"
+    },
+    {
+      "name": "journal mode not WAL",
+      "old": "PRAGMA journal_mode=WAL",
+      "new": "PRAGMA journal_mode=DELETE"
+    },
+    {
+      "name": "foreign keys off",
+      "old": "PRAGMA foreign_keys=ON",
+      "new": "PRAGMA foreign_keys=OFF"
+    },
+    {
+      "name": "open event for every open id",
+      "old": "sorted(now_open - was_open)",
+      "new": "sorted(now_open)"
+    },
+    {
+      "name": "no close events",
+      "old": "        events += [(client, item_id, \"close\", now) for item_id in sorted(was_open - now_open)]",
+      "new": "        events += []"
+    },
+    {
+      "name": "closed items count as open",
+      "old": "now_open = {i[\"id\"] for i in feed[\"items\"] if i[\"state\"] == \"open\"}",
+      "new": "now_open = {i[\"id\"] for i in feed[\"items\"]}"
+    },
+    {
+      "name": "old items kept",
+      "old": "        conn.execute(\"DELETE FROM items WHERE client = ? AND source = ?\", (client, source))\n",
+      "new": "        pass\n"
+    },
+    {
+      "name": "old counts kept",
+      "old": "        conn.execute(\"DELETE FROM counts WHERE client = ? AND source = ?\", (client, source))\n",
+      "new": "        pass\n"
+    },
+    {
+      "name": "last_seq ignores the source",
+      "old": "\"SELECT seq FROM feeds WHERE client = ? AND source = ?\"",
+      "new": "\"SELECT seq FROM feeds WHERE client = ? OR source = ?\""
+    },
+    {
+      "name": "seq not updated on replace",
+      "old": "DO UPDATE SET seq = excluded.seq,",
+      "new": "DO UPDATE SET seq = feeds.seq,"
+    },
+    {
+      "name": "collected_at not updated on replace",
+      "old": "collected_at = excluded.collected_at\n",
+      "new": "collected_at = feeds.collected_at\n"
+    },
+    {
+      "name": "items read for every client",
+      "old": "WHERE client IN (%s) ORDER BY id, client, source",
+      "new": "WHERE client IN (%s) OR 1 = 1 ORDER BY id, client, source"
+    },
+    {
+      "name": "counts take the largest source",
+      "old": "SELECT client, SUM(open) FROM counts",
+      "new": "SELECT client, MAX(open) FROM counts"
+    },
+    {
+      "name": "events newest first",
+      "old": "ORDER BY rowid",
+      "new": "ORDER BY rowid DESC"
+    },
+    {
+      "name": "stale check removed",
+      "old": "                if last is not None and feed[\"seq\"] <= last:\n                    raise StaleSeq",
+      "new": "                if False:\n                    raise StaleSeq"
+    },
+    {
+      "name": "equal seq accepted",
+      "old": "feed[\"seq\"] <= last",
+      "new": "feed[\"seq\"] < last"
+    }
+  ]
+}

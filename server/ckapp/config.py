@@ -1,10 +1,14 @@
 """Server configuration (plan 3.2). Loaded from TOML with tomllib; stdlib only."""
 from __future__ import annotations
 
+import ipaddress
+import re
+import tomllib
 from dataclasses import dataclass
 
 LEVELS = ("open", "titles", "counts")
 RESERVED_CLIENT = "unattributed"
+CODENAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 
 
 @dataclass(frozen=True)
@@ -19,15 +23,50 @@ class Config:
     intervals: dict
 
 
+def _field(doc: dict, key: str, kind: type):
+    """Return doc[key] when it is present and of the given kind (a bool is never an int)."""
+    value = doc.get(key)
+    if not isinstance(value, kind) or isinstance(value, bool):
+        raise ValueError(f"config: {key} is missing or has the wrong type")
+    return value
+
+
+def _clients(doc: dict) -> dict:
+    clients = dict(_field(doc, "clients", dict))
+    if not all(CODENAME.fullmatch(name) for name in clients):
+        raise ValueError("config: a client codename must match [a-z0-9][a-z0-9-]*")
+    if any(level not in LEVELS for level in clients.values()):
+        raise ValueError("config: unknown containment level")
+    clients.setdefault(RESERVED_CLIENT, "open")
+    return clients
+
+
+def _intervals(doc: dict) -> dict:
+    intervals = dict(_field(doc, "intervals", dict))
+    for secs in intervals.values():
+        if not isinstance(secs, int) or isinstance(secs, bool) or secs <= 0:
+            raise ValueError("config: an interval must be a positive number of seconds")
+    return intervals
+
+
 def load(path: str) -> Config:
     """Parse the TOML file at path into a Config.
 
     Top-level keys: bind_host, port (becomes bind_port), db_path, tokens_path. Tables:
     [clients] maps codename to open|titles|counts (any other level raises ValueError) and
     [intervals] maps source name to seconds. The reserved client "unattributed" is always
-    present in the result with level "open".
+    present in the result; it is "open" unless the file sets it lower.
     """
-    raise NotImplementedError
+    with open(path, "rb") as handle:
+        doc = tomllib.load(handle)
+    return Config(
+        bind_host=_field(doc, "bind_host", str),
+        bind_port=_field(doc, "port", int),
+        db_path=_field(doc, "db_path", str),
+        tokens_path=_field(doc, "tokens_path", str),
+        clients=_clients(doc),
+        intervals=_intervals(doc),
+    )
 
 
 def check_bind(host: str) -> None:
@@ -35,4 +74,11 @@ def check_bind(host: str) -> None:
 
     A literal loopback or other specific IP address is accepted.
     """
-    raise NotImplementedError
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        raise ValueError("bind host must be a literal IP address") from None
+    # Python 3.12 reports ::ffff:0.0.0.0 as specified; unwrap a mapped address first.
+    mapped = getattr(addr, "ipv4_mapped", None)
+    if (mapped or addr).is_unspecified:
+        raise ValueError("bind host must not be a wildcard address")

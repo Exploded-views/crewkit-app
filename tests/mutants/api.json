@@ -1,0 +1,208 @@
+{
+  "target": "server/ckapp/api.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_api",
+    "tests.test_api_edges",
+    "tests.test_canary"
+  ],
+  "mutants": [
+    {
+      "name": "unknown route answers another body",
+      "old": "    if name is None:\n            raise _Problem(404, problems.NOT_FOUND)",
+      "new": "    if name is None:\n            raise _Problem(404, problems.BAD_REQUEST)"
+    },
+    {
+      "name": "out-of-scope client answers another body",
+      "old": "            if params[\"client\"] not in clients:\n                raise _Problem(404, problems.NOT_FOUND)",
+      "new": "            if params[\"client\"] not in clients:\n                raise _Problem(404, problems.BAD_REQUEST)"
+    },
+    {
+      "name": "out-of-scope client not refused",
+      "old": "            if params[\"client\"] not in clients:",
+      "new": "            if False:"
+    },
+    {
+      "name": "bind not checked",
+      "old": "    check_bind(config.bind_host)\n",
+      "new": "    pass\n"
+    },
+    {
+      "name": "bad token accepted as none",
+      "old": "        if grant is None:\n            raise _Problem(401, problems.UNAUTHORIZED)",
+      "new": "        if False:\n            raise _Problem(401, problems.UNAUTHORIZED)"
+    },
+    {
+      "name": "wall check skipped",
+      "old": "            walls.assert_scoped(doc, grant, self.config)",
+      "new": "            pass"
+    },
+    {
+      "name": "schema check skipped",
+      "old": "            contract.validate(doc, schema)",
+      "new": "            pass"
+    },
+    {
+      "name": "errors answer 400 body",
+      "old": "status, ctype, body = 500, problems.CONTENT_TYPE, problems.INTERNAL",
+      "new": "status, ctype, body = 500, problems.CONTENT_TYPE, problems.BAD_REQUEST"
+    },
+    {
+      "name": "only value errors caught",
+      "old": "            except Exception:",
+      "new": "            except ValueError:"
+    },
+    {
+      "name": "responses cacheable",
+      "old": "self.send_header(\"Cache-Control\", \"no-store\")",
+      "new": "self.send_header(\"Cache-Control\", \"max-age=60\")"
+    },
+    {
+      "name": "etag never matched",
+      "old": "            if etag is not None and _matches(etag, self.headers.get(\"If-None-Match\", \"\")):",
+      "new": "            if False:"
+    },
+    {
+      "name": "missing length answers 400",
+      "old": "        raise _Problem(411, problems.LENGTH_REQUIRED)",
+      "new": "        raise _Problem(411, problems.BAD_REQUEST)"
+    },
+    {
+      "name": "body cap not checked",
+      "old": "    if int(length) > problems.MAX_BODY:",
+      "new": "    if False:"
+    },
+    {
+      "name": "stale at exactly twice the interval",
+      "old": "    return age > 2 * interval",
+      "new": "    return age >= 2 * interval"
+    },
+    {
+      "name": "stale at once the interval",
+      "old": "    return age > 2 * interval",
+      "new": "    return age > interval"
+    },
+    {
+      "name": "needs not oldest first",
+      "old": "key=lambda row: (row[\"waiting_since\"], row[\"id\"])",
+      "new": "key=lambda row: (row[\"id\"], row[\"waiting_since\"])"
+    },
+    {
+      "name": "items not needing the owner listed",
+      "old": "if row[\"state\"] == \"open\" and row[\"needs_owner\"]]",
+      "new": "if row[\"state\"] == \"open\"]"
+    },
+    {
+      "name": "home needs cap off by one",
+      "old": "[:HOME_NEEDS_MAX]",
+      "new": "[:HOME_NEEDS_MAX + 1]"
+    },
+    {
+      "name": "page cap raised",
+      "old": "PAGE_MAX = 200",
+      "new": "PAGE_MAX = 201"
+    },
+    {
+      "name": "zero limit accepted",
+      "old": "not 1 <= int(text) <= PAGE_MAX",
+      "new": "not 0 <= int(text) <= PAGE_MAX"
+    },
+    {
+      "name": "kind filter ignored",
+      "old": "if kind in (None, row[\"kind\"])]",
+      "new": "if True]"
+    },
+    {
+      "name": "unknown query key accepted",
+      "old": "    if set(raw) - allowed or any(len(values) != 1 for values in raw.values()):",
+      "new": "    if any(len(values) != 1 for values in raw.values()):"
+    },
+    {
+      "name": "repeated query key accepted",
+      "old": "    if set(raw) - allowed or any(len(values) != 1 for values in raw.values()):",
+      "new": "    if set(raw) - allowed:"
+    },
+    {
+      "name": "meta lists every client",
+      "old": "        now = self.clock()\n        visible = sorted(walls.visible_clients(grant, self.config))",
+      "new": "        now = self.clock()\n        visible = sorted(self.config.clients)"
+    },
+    {
+      "name": "home counts every client",
+      "old": "        visible = sorted(walls.visible_clients(grant, self.config))\n        rows = self._rows(grant, visible)",
+      "new": "        visible = sorted(self.config.clients)\n        rows = self._rows(grant, visible)"
+    },
+    {
+      "name": "walled clients give rows",
+      "old": "shown = [client for client in clients if levels[client] != \"counts\"]",
+      "new": "shown = list(clients)"
+    },
+    {
+      "name": "health shows the oldest feed",
+      "old": "max((when for when in seen if when is not None), default=None)",
+      "new": "min((when for when in seen if when is not None), default=None)"
+    },
+    {
+      "name": "log keeps the query string",
+      "old": "path = (getattr(self, \"path\", None) or \"\").partition(\"?\")[0]",
+      "new": "path = getattr(self, \"path\", None) or \"\""
+    },
+    {
+      "name": "HEAD answered with a body",
+      "old": "            if body and getattr(self, \"command\", None) != \"HEAD\":",
+      "new": "            if body:"
+    },
+    {
+      "name": "log echoes an unknown method",
+      "old": "method if method in METHODS else \"-\"",
+      "new": "method or \"-\""
+    },
+    {
+      "name": "log echoes an unknown path",
+      "old": "path if path in _ROUTE_PATHS else \"-\"",
+      "new": "path or \"-\""
+    },
+    {
+      "name": "unknown method answers 400",
+      "old": "    if code == 501:",
+      "new": "    if False:"
+    },
+    {
+      "name": "star never matches",
+      "old": "    return \"*\" in tags or etag in tags",
+      "new": "    return etag in tags"
+    },
+    {
+      "name": "weak tags not stripped",
+      "old": ".removeprefix(\"W/\")",
+      "new": ""
+    },
+    {
+      "name": "response cap removed",
+      "old": "        if len(body) > MAX_RESPONSE:",
+      "new": "        if False:"
+    },
+    {
+      "name": "response cap raised",
+      "old": "MAX_RESPONSE = 64 * 1024",
+      "new": "MAX_RESPONSE = 640 * 1024"
+    },
+    {
+      "name": "health echoes stored text",
+      "old": "\"collected_at\": None if newest is None else stamps.format_utc(newest)}",
+      "new": "\"collected_at\": max((f[\"collected_at\"] for f in feeds), default=None)}"
+    },
+    {
+      "name": "meta echoes stored text",
+      "old": "\"collected_at\": None if when is None else stamps.format_utc(when),",
+      "new": "\"collected_at\": feed[\"collected_at\"],"
+    },
+    {
+      "name": "unparseable time not stale",
+      "old": "    if interval is None or when is None:",
+      "new": "    if interval is None:"
+    }
+  ]
+}

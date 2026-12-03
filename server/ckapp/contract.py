@@ -11,7 +11,7 @@ import json
 import re
 from pathlib import Path
 
-SCHEMA_NAMES = ("item", "home", "meta", "feed")
+SCHEMA_NAMES = ("item", "home", "meta", "feed", "needs")
 MAJOR_PATTERN = re.compile(r"^crewkit\.owner\.[a-z][a-z0-9-]*/v1$")
 _SCHEMA_DIR = Path(__file__).resolve().parents[2] / "schemas" / "v1"
 
