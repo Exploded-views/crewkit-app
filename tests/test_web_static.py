@@ -257,7 +257,7 @@ class WebSourceTests(unittest.TestCase):
         self.assertRegex(self.html, r'(?i)<link[^>]+rel="stylesheet"[^>]+href="/app\.css"')
 
     def test_html_has_exactly_one_script_and_it_is_the_external_module(self):
-        tags = re.findall(r"(?is)<script\b([^>]*)>(.*?)</script>", self.html)
+        tags = re.findall(r"(?is)<script\b([^>]*)>(.*?)</script\b[^>]*>", self.html)
         self.assertEqual(len(tags), 1)
         attrs, body = tags[0]
         self.assertIn('type="module"', attrs)
