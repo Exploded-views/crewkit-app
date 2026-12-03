@@ -2,7 +2,8 @@
 
 Tables: feeds(client, source, seq, generated_at, collected_at; PK client+source),
 items(client, source, id, row_json; PK client+source+id), counts(client, source, open;
-PK client+source), item_events(client, item_id, event open|close, at).
+PK client+source), item_events(client, item_id, event open|close, at), and
+sessions(sha256, grant_json, expires_at; PK sha256): web sessions, by token hash only.
 No SQL text in server/ may contain the forbidden database-join keyword (a test greps).
 """
 from __future__ import annotations
@@ -28,6 +29,8 @@ CREATE TABLE IF NOT EXISTS counts (
 CREATE TABLE IF NOT EXISTS item_events (
     client TEXT NOT NULL, item_id TEXT NOT NULL,
     event TEXT NOT NULL CHECK (event IN ('open', 'close')), at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (
+    sha256 TEXT NOT NULL PRIMARY KEY, grant_json TEXT NOT NULL, expires_at TEXT NOT NULL);
 """
 UPSERT_FEED = """
 INSERT INTO feeds (client, source, seq, generated_at, collected_at) VALUES (?, ?, ?, ?, ?)
@@ -155,13 +158,20 @@ class Store:
     def add_session(self, sha256: str, grant: dict, expires_at: str) -> None:
         """Store one web session: the sha256 hex of its token, its grant (a JSON-able dict) and expiry.
 
-        P1.4 stub. The token itself is never stored.
+        The token itself is never stored.
         """
-        raise NotImplementedError
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO sessions (sha256, grant_json, expires_at) VALUES (?, ?, ?)",
+                (sha256, json.dumps(grant, sort_keys=True), expires_at))
 
     def sessions(self) -> list:
-        """Every stored session as {"sha256", "grant", "expires_at"} dicts. P1.4 stub."""
-        raise NotImplementedError
+        """Every stored session as {"sha256", "grant", "expires_at"} dicts."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT sha256, grant_json, expires_at FROM sessions").fetchall()
+        return [{"sha256": digest, "grant": json.loads(grant), "expires_at": expires}
+                for digest, grant, expires in rows]
 
     def events(self, clients) -> list:
         """Event dicts (client, item_id, event, at) in insertion order."""

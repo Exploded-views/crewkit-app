@@ -1,0 +1,217 @@
+{
+  "target": "server/ckapp/enrol.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_enrol",
+    "tests.test_canary"
+  ],
+  "mutants": [
+    {
+      "name": "session digest compared with ==",
+      "old": "if hmac.compare_digest(row[\"sha256\"], digest):",
+      "new": "if row[\"sha256\"] == digest:"
+    },
+    {
+      "name": "burn skipped",
+      "old": "                os.replace(self._path, self._path + \".used\")\n                os.unlink(self._path + \".used\")\n",
+      "new": "                pass\n"
+    },
+    {
+      "name": "burn failure ignored (fails open)",
+      "old": "            try:\n                os.replace(self._path, self._path + \".used\")\n                os.unlink(self._path + \".used\")\n                token = mint_session(self._store, loaded.grant, now, self._days)\n            except (OSError, sqlite3.Error):\n                return None\n",
+      "new": "            with contextlib.suppress(OSError):\n                os.replace(self._path, self._path + \".used\")\n                os.unlink(self._path + \".used\")\n            token = mint_session(self._store, loaded.grant, now, self._days)\n"
+    },
+    {
+      "name": "unlink of the used file skipped",
+      "old": "                os.unlink(self._path + \".used\")\n",
+      "new": ""
+    },
+    {
+      "name": "wrong-code limit off by one",
+      "old": "if self._failures >= MAX_FAILURES:",
+      "new": "if self._failures > MAX_FAILURES:"
+    },
+    {
+      "name": "wrong-code limit raised",
+      "old": "MAX_FAILURES = 5",
+      "new": "MAX_FAILURES = 6"
+    },
+    {
+      "name": "wrong-code limit lowered",
+      "old": "MAX_FAILURES = 5",
+      "new": "MAX_FAILURES = 4"
+    },
+    {
+      "name": "wrong codes not counted",
+      "old": "                self._count_failure()\n",
+      "new": "                pass\n"
+    },
+    {
+      "name": "code expiry at the boundary allowed",
+      "old": "if stamps.parse_utc(loaded.expires_at) <= now:",
+      "new": "if stamps.parse_utc(loaded.expires_at) < now:"
+    },
+    {
+      "name": "code expiry unchecked",
+      "old": "if stamps.parse_utc(loaded.expires_at) <= now:",
+      "new": "if False:"
+    },
+    {
+      "name": "ingest key allowed in the file",
+      "old": "set(grants) == ENROL_GRANT_KEYS",
+      "new": "set(grants) <= ENROL_GRANT_KEYS | {\"ingest\"}"
+    },
+    {
+      "name": "grants key may be missing",
+      "old": "set(grants) == ENROL_GRANT_KEYS",
+      "new": "set(grants) <= ENROL_GRANT_KEYS"
+    },
+    {
+      "name": "extra file key allowed",
+      "old": "set(doc) == ENROL_KEYS",
+      "new": "set(doc) >= ENROL_KEYS"
+    },
+    {
+      "name": "code digest shape unchecked",
+      "old": "isinstance(digest, str) and DIGEST.fullmatch(digest) is not None",
+      "new": "isinstance(digest, str)"
+    },
+    {
+      "name": "file expiry shape unchecked",
+      "old": "    stamps.parse_utc(expires)\n",
+      "new": "    pass\n"
+    },
+    {
+      "name": "fleet flag not a bool",
+      "old": "_require(isinstance(grants[\"fleet\"], bool))",
+      "new": "_require(True)"
+    },
+    {
+      "name": "short codes valid",
+      "old": "CODE = re.compile(r\"[A-Za-z0-9_-]{43,128}\")",
+      "new": "CODE = re.compile(r\"[A-Za-z0-9_-]{42,128}\")"
+    },
+    {
+      "name": "long codes valid",
+      "old": "CODE = re.compile(r\"[A-Za-z0-9_-]{43,128}\")",
+      "new": "CODE = re.compile(r\"[A-Za-z0-9_-]{43,129}\")"
+    },
+    {
+      "name": "body cap off by one",
+      "old": "if len(raw) > MAX_BODY:",
+      "new": "if len(raw) >= MAX_BODY:"
+    },
+    {
+      "name": "body with extra keys accepted",
+      "old": "set(doc) != {\"code\"}",
+      "new": "\"code\" not in doc"
+    },
+    {
+      "name": "session token stored plain",
+      "old": "store.add_session(hash_token(token), doc,",
+      "new": "store.add_session(token, doc,"
+    },
+    {
+      "name": "session token too short",
+      "old": "token = secrets.token_urlsafe(32)",
+      "new": "token = secrets.token_urlsafe(16)"
+    },
+    {
+      "name": "session lasts hours not days",
+      "old": "timedelta(days=session_days)",
+      "new": "timedelta(hours=session_days)"
+    },
+    {
+      "name": "session expiry unchecked",
+      "old": "if found is None or stamps.parse_utc(found[\"expires_at\"]) <= now:",
+      "new": "if found is None:"
+    },
+    {
+      "name": "session expiry at the boundary allowed",
+      "old": "stamps.parse_utc(found[\"expires_at\"]) <= now:",
+      "new": "stamps.parse_utc(found[\"expires_at\"]) < now:"
+    },
+    {
+      "name": "session grant carries ingest",
+      "old": "ingest=frozenset(), fleet=doc[\"fleet\"],",
+      "new": "ingest=frozenset({(\"ev\", \"outbox\")}), fleet=doc[\"fleet\"],"
+    },
+    {
+      "name": "cookie name matched by suffix",
+      "old": "if name == COOKIE_NAME:",
+      "new": "if name.endswith(COOKIE_NAME):"
+    },
+    {
+      "name": "repeated session cookie accepted",
+      "old": "if len(values) != 1 or",
+      "new": "if len(values) < 1 or"
+    },
+    {
+      "name": "short cookie value accepted",
+      "old": "COOKIE_VALUE = re.compile(r\"[A-Za-z0-9_-]{32,128}\")",
+      "new": "COOKIE_VALUE = re.compile(r\"[A-Za-z0-9_-]{1,128}\")"
+    },
+    {
+      "name": "cookie loses HttpOnly",
+      "old": "{token}; HttpOnly; SameSite",
+      "new": "{token}; SameSite"
+    },
+    {
+      "name": "cookie loses SameSite",
+      "old": "; SameSite=Strict; Path=/; Max-Age={",
+      "new": "; Path=/; Max-Age={"
+    },
+    {
+      "name": "cookie SameSite weakened",
+      "old": "SameSite=Strict; Path=/; Max-Age={",
+      "new": "SameSite=Lax; Path=/; Max-Age={"
+    },
+    {
+      "name": "cookie loses Path",
+      "old": "; Path=/; Max-Age={",
+      "new": "; Max-Age={"
+    },
+    {
+      "name": "cookie Max-Age wrong",
+      "old": "Max-Age={session_days * 86400}",
+      "new": "Max-Age={session_days * 3600}"
+    },
+    {
+      "name": "cookie loses Max-Age",
+      "old": "; Max-Age={session_days * 86400}\"",
+      "new": "\""
+    },
+    {
+      "name": "Secure ignores tls",
+      "old": "return cookie + \"; Secure\" if tls else cookie",
+      "new": "return cookie"
+    },
+    {
+      "name": "Secure always set",
+      "old": "return cookie + \"; Secure\" if tls else cookie",
+      "new": "return cookie + \"; Secure\""
+    },
+    {
+      "name": "enrol file opened following symlinks",
+      "old": "os.O_RDONLY | os.O_NOFOLLOW",
+      "new": "os.O_RDONLY"
+    },
+    {
+      "name": "enrol file mode unchecked",
+      "old": "status.st_mode & 0o077:",
+      "new": "False:"
+    },
+    {
+      "name": "enrol file group access allowed",
+      "old": "status.st_mode & 0o077:",
+      "new": "status.st_mode & 0o007:"
+    },
+    {
+      "name": "enrol file world access allowed",
+      "old": "status.st_mode & 0o077:",
+      "new": "status.st_mode & 0o070:"
+    }
+  ]
+}

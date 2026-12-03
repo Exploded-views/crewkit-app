@@ -6,7 +6,9 @@
     "unittest",
     "tests.test_api",
     "tests.test_api_edges",
-    "tests.test_canary"
+    "tests.test_canary",
+    "tests.test_enrol",
+    "tests.test_web_static"
   ],
   "mutants": [
     {
@@ -46,8 +48,8 @@
     },
     {
       "name": "errors answer 400 body",
-      "old": "status, ctype, body = 500, problems.CONTENT_TYPE, problems.INTERNAL",
-      "new": "status, ctype, body = 500, problems.CONTENT_TYPE, problems.BAD_REQUEST"
+      "old": "reply = _Reply(500, problems.CONTENT_TYPE, problems.INTERNAL)",
+      "new": "reply = _Reply(500, problems.CONTENT_TYPE, problems.BAD_REQUEST)"
     },
     {
       "name": "only value errors caught",
@@ -56,8 +58,8 @@
     },
     {
       "name": "responses cacheable",
-      "old": "self.send_header(\"Cache-Control\", \"no-store\")",
-      "new": "self.send_header(\"Cache-Control\", \"max-age=60\")"
+      "old": "cache: str = \"no-store\"",
+      "new": "cache: str = \"max-age=60\""
     },
     {
       "name": "etag never matched",
@@ -146,13 +148,13 @@
     },
     {
       "name": "log keeps the query string",
-      "old": "path = (getattr(self, \"path\", None) or \"\").partition(\"?\")[0]",
-      "new": "path = getattr(self, \"path\", None) or \"\""
+      "old": "path = self._target().partition(\"?\")[0]",
+      "new": "path = self._target()"
     },
     {
       "name": "HEAD answered with a body",
-      "old": "            if body and getattr(self, \"command\", None) != \"HEAD\":",
-      "new": "            if body:"
+      "old": "            if reply.body and getattr(self, \"command\", None) != \"HEAD\":",
+      "new": "            if reply.body:"
     },
     {
       "name": "log echoes an unknown method",
@@ -161,7 +163,7 @@
     },
     {
       "name": "log echoes an unknown path",
-      "old": "path if path in _ROUTE_PATHS else \"-\"",
+      "old": "path if path in _LOGGED_PATHS else \"-\"",
       "new": "path or \"-\""
     },
     {
@@ -203,6 +205,171 @@
       "name": "unparseable time not stale",
       "old": "    if interval is None or when is None:",
       "new": "    if interval is None:"
+    },
+    {
+      "name": "cookie accepted on ingest",
+      "old": "grant = self._grant(headers, cookie_ok=name != \"ingest\")",
+      "new": "grant = self._grant(headers, cookie_ok=True)"
+    },
+    {
+      "name": "cookie used despite an Authorization header",
+      "old": "if bearer is not None or not cookie_ok:",
+      "new": "if not cookie_ok:"
+    },
+    {
+      "name": "cookie never used",
+      "old": "if bearer is not None or not cookie_ok:",
+      "new": "if True:"
+    },
+    {
+      "name": "static path joined from the request",
+      "old": "body = (Path(self.config.web_dir) / name).read_bytes()",
+      "new": "body = (Path(self.config.web_dir) / path.lstrip(\"/\")).read_bytes()"
+    },
+    {
+      "name": "an unlisted static path served",
+      "old": "if method == \"GET\" and path in STATIC:",
+      "new": "if method == \"GET\" and (path in STATIC or path == \"/index.html\"):"
+    },
+    {
+      "name": "static served for any method",
+      "old": "if method == \"GET\" and path in STATIC:",
+      "new": "if path in STATIC:"
+    },
+    {
+      "name": "static answers no-store",
+      "old": "return _Reply(200, ctype, body, cache=\"no-cache\")",
+      "new": "return _Reply(200, ctype, body, cache=\"no-store\")"
+    },
+    {
+      "name": "static content type changed",
+      "old": "HTML_TYPE = \"text/html; charset=utf-8\"",
+      "new": "HTML_TYPE = \"text/html\""
+    },
+    {
+      "name": "script content type changed",
+      "old": "JS_TYPE = \"text/javascript; charset=utf-8\"",
+      "new": "JS_TYPE = \"application/javascript\""
+    },
+    {
+      "name": "enrol page not served",
+      "old": "\"/enrol\": (\"index.html\", HTML_TYPE),",
+      "new": "\"/enrol\": (\"missing.html\", HTML_TYPE),"
+    },
+    {
+      "name": "CSP header dropped",
+      "old": "    (\"Content-Security-Policy\",\n",
+      "new": "    (\"X-Csp-Dropped\",\n"
+    },
+    {
+      "name": "CSP default-src widened",
+      "old": "\"default-src 'self'; frame-ancestors",
+      "new": "\"default-src *; frame-ancestors"
+    },
+    {
+      "name": "CSP frame-ancestors dropped",
+      "old": "frame-ancestors 'none'; ",
+      "new": ""
+    },
+    {
+      "name": "CSP base-uri widened",
+      "old": "base-uri 'none'",
+      "new": "base-uri 'self'"
+    },
+    {
+      "name": "CSP form-action widened",
+      "old": "form-action 'none'",
+      "new": "form-action 'self'"
+    },
+    {
+      "name": "referrer policy changed",
+      "old": "(\"Referrer-Policy\", \"no-referrer\"),",
+      "new": "(\"Referrer-Policy\", \"origin\"),"
+    },
+    {
+      "name": "referrer policy dropped",
+      "old": "    (\"Referrer-Policy\", \"no-referrer\"),\n",
+      "new": ""
+    },
+    {
+      "name": "nosniff dropped",
+      "old": "    (\"X-Content-Type-Options\", \"nosniff\"),\n",
+      "new": ""
+    },
+    {
+      "name": "nosniff changed",
+      "old": "(\"X-Content-Type-Options\", \"nosniff\"),",
+      "new": "(\"X-Content-Type-Options\", \"sniff\"),"
+    },
+    {
+      "name": "security headers only on 200",
+      "old": "for name, value in SECURITY_HEADERS:",
+      "new": "for name, value in (SECURITY_HEADERS if reply.status == 200 else ()):"
+    },
+    {
+      "name": "log set loses the static paths",
+      "old": "| frozenset(STATIC)",
+      "new": "| frozenset([\"/\"])"
+    },
+    {
+      "name": "log uses the folded path",
+      "old": "reply = app.respond(self.command, self._target(), self.headers, self.rfile)",
+      "new": "reply = app.respond(self.command, self.path, self.headers, self.rfile)"
+    },
+    {
+      "name": "enrol cookie ignores tls",
+      "old": "enrol.session_cookie(token, self.config.session_days, self.config.tls)",
+      "new": "enrol.session_cookie(token, self.config.session_days, False)"
+    },
+    {
+      "name": "enrol cookie ignores session_days",
+      "old": "enrol.session_cookie(token, self.config.session_days, self.config.tls)",
+      "new": "enrol.session_cookie(token, 30, self.config.tls)"
+    },
+    {
+      "name": "enrol refusal answers another body",
+      "old": "        if token is None:\n            raise _Problem(404, problems.NOT_FOUND)",
+      "new": "        if token is None:\n            raise _Problem(404, problems.BAD_REQUEST)"
+    },
+    {
+      "name": "enrol length unchecked",
+      "old": "if not _digits(length) or int(length) > enrol.MAX_BODY:",
+      "new": "if False:"
+    },
+    {
+      "name": "enrol content type unchecked",
+      "old": "if _JSON_TYPE.fullmatch(headers.get(\"Content-Type\", \"\")) is None:",
+      "new": "if False:"
+    },
+    {
+      "name": "enrol content type loosened to any json type",
+      "old": "r\"application/json(?:\\s*;\\s*charset=utf-8)?\"",
+      "new": "r\"application/json.*\""
+    },
+    {
+      "name": "enrol fetch metadata unchecked",
+      "old": "if headers.get(\"Sec-Fetch-Site\", \"same-origin\") != \"same-origin\":",
+      "new": "if False:"
+    },
+    {
+      "name": "enrol absent fetch metadata refused",
+      "old": "headers.get(\"Sec-Fetch-Site\", \"same-origin\")",
+      "new": "headers.get(\"Sec-Fetch-Site\", \"none\")"
+    },
+    {
+      "name": "enrol declared length cap dropped",
+      "old": "if not _digits(length) or int(length) > enrol.MAX_BODY:",
+      "new": "if not _digits(length):"
+    },
+    {
+      "name": "versionless request line not refused",
+      "old": "if len(words) == 2:",
+      "new": "if False:"
+    },
+    {
+      "name": "versionless request keeps the 0.9 reply form",
+      "old": "self.request_version = \"HTTP/1.0\"",
+      "new": "pass"
     }
   ]
 }

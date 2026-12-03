@@ -1,10 +1,14 @@
 """HTTP API under /api/v1 (stdlib http.server).
 
 Routes: GET /health (no auth), GET /meta, GET /home, GET /needs-owner?client=&kind=&limit=&cursor=,
-POST /ingest?client=. Any other path or method is the constant 404 body. A missing or bad
-token on an auth route is the constant 401 body. JSON responses carry Cache-Control no-store
-and an ETag (quoted sha256 of the body); a matching If-None-Match (a tag, a W/ tag, a list or *)
-gives an empty 304. A 200 body over 64 KiB is the constant 500 body, with no ETag. A POST
+POST /ingest?client=, POST /enrol (a code for a session cookie). Static files come from a fixed
+allow-list (STATIC) in config.web_dir, without credentials. Any other path or method is the
+constant 404 body. A missing or bad token on an auth route is the constant 401 body. The three
+GET read routes also take a ck_session cookie, but only when no Authorization header is sent;
+ingest never does. JSON responses carry Cache-Control no-store and an ETag (quoted sha256 of the
+body), static ones no-cache and an ETag; a matching If-None-Match (a tag, a W/ tag, a list or *)
+gives an empty 304. Every response carries the SECURITY_HEADERS. A 200 body over 64 KiB is the constant 500 body, with no ETag. A request line
+with no version (HTTP/0.9) is the constant 400 with a status line and the same headers. A POST
 with Content-Length over 256 KiB gets 413 before the body is read; none gets 411. Every 200
 body passes contract.validate and walls.assert_scoped before it is written (a WallBreach
 becomes the constant 500 body). log_message logs method, path without query, and status only.
@@ -15,14 +19,17 @@ import base64
 import hashlib
 import ipaddress
 import json
+import re
 import socket
 import sys
 from collections import Counter
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import parse_qs
 
-from . import __version__, auth, contract, ingest, problems, stamps, walls
+from . import __version__, auth, contract, enrol, ingest, problems, stamps, walls
 from .config import Config, check_bind
 from .store import Store
 
@@ -41,9 +48,38 @@ ROUTES = {
     ("GET", API_PREFIX + "/home"): "home",
     ("GET", API_PREFIX + "/needs-owner"): "needs-owner",
     ("POST", API_PREFIX + "/ingest"): "ingest",
+    ("POST", API_PREFIX + "/enrol"): "enrol",
 }
-_ROUTE_PATHS = frozenset(path for _, path in ROUTES)
+HTML_TYPE = "text/html; charset=utf-8"
+JS_TYPE = "text/javascript; charset=utf-8"
+CSS_TYPE = "text/css; charset=utf-8"
+STATIC = {
+    "/": ("index.html", HTML_TYPE),
+    "/enrol": ("index.html", HTML_TYPE),
+    "/app.js": ("app.js", JS_TYPE),
+    "/app.css": ("app.css", CSS_TYPE),
+    "/view.mjs": ("view.mjs", JS_TYPE),
+}
+SECURITY_HEADERS = (
+    ("Content-Security-Policy",
+     "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"),
+    ("Referrer-Policy", "no-referrer"),
+    ("X-Content-Type-Options", "nosniff"),
+)
+_JSON_TYPE = re.compile(r"application/json(?:\s*;\s*charset=utf-8)?", re.IGNORECASE)
+_LOGGED_PATHS = frozenset(path for _, path in ROUTES) | frozenset(STATIC)
 METHODS = ("GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", "TRACE", "CONNECT")
+
+
+class _Reply(NamedTuple):
+    """One finished response: status, content type (None for no body), body, Cache-Control and
+    an optional Set-Cookie value."""
+
+    status: int
+    ctype: str | None
+    body: bytes
+    cache: str = "no-store"
+    cookie: str | None = None
 
 
 class _Problem(Exception):
@@ -154,22 +190,27 @@ def _read_body(headers, rfile) -> bytes:
 
 
 class _App:
-    """Routing and body building. respond returns (status, content type, body) or raises."""
+    """Routing and body building. respond returns a _Reply or raises _Problem."""
 
     def __init__(self, config: Config, store: Store, tokens: list, clock):
         self.config = config
         self.store = store
         self.tokens = tokens
         self.clock = clock
+        self.enrolment = enrol.Enrolment(config, store)
 
-    def respond(self, method: str, target: str, headers, rfile) -> tuple:
+    def respond(self, method: str, target: str, headers, rfile) -> _Reply:
         path, _, query = target.partition("?")
+        if method == "GET" and path in STATIC:
+            return self._static(path)
         name = ROUTES.get((method, path))
         if name is None:
             raise _Problem(404, problems.NOT_FOUND)
         if name == "health":
             return self._json(self._health(), None, None)
-        grant = self._grant(headers)
+        if name == "enrol":
+            return self._enrol(headers, rfile)
+        grant = self._grant(headers, cookie_ok=name != "ingest")
         if name == "ingest":
             return self._ingest(grant, query, headers, rfile)
         if name == "meta":
@@ -178,13 +219,52 @@ class _App:
             return self._json(self._home(grant), "home", grant)
         return self._json(self._needs(grant, query), "needs", grant)
 
-    def _grant(self, headers) -> auth.Grant:
-        grant = auth.authenticate(headers.get("Authorization"), self.tokens, self.clock())
+    def _grant(self, headers, cookie_ok: bool) -> auth.Grant:
+        """The caller's grant: from the bearer token, or from the session cookie when cookie_ok
+        and no Authorization header is present at all."""
+        now = self.clock()
+        bearer = headers.get("Authorization")
+        if bearer is not None or not cookie_ok:
+            grant = auth.authenticate(bearer, self.tokens, now)
+        else:
+            token = enrol.cookie_token(headers.get("Cookie"))
+            grant = None if token is None else enrol.session_grant(self.store, token, now)
         if grant is None:
             raise _Problem(401, problems.UNAUTHORIZED)
         return grant
 
-    def _json(self, doc: dict, schema: str | None, grant) -> tuple:
+    def _static(self, path: str) -> _Reply:
+        """A file from config.web_dir named by the allow-list, never by the request."""
+        name, ctype = STATIC[path]
+        try:
+            body = (Path(self.config.web_dir) / name).read_bytes()
+        except OSError:
+            raise _Problem(404, problems.NOT_FOUND) from None
+        return _Reply(200, ctype, body, cache="no-cache")
+
+    def _enrol(self, headers, rfile) -> _Reply:
+        """Trade a code for a session cookie; every refusal is the constant 404.
+
+        The Content-Type must be application/json (optionally with charset=utf-8, which makes a
+        cross-site browser post need a preflight) and Sec-Fetch-Site, when sent, must be
+        same-origin. These and the length cap are checked before the body is read or the
+        wrong-code counter or the file is touched.
+        """
+        if _JSON_TYPE.fullmatch(headers.get("Content-Type", "")) is None:
+            raise _Problem(404, problems.NOT_FOUND)
+        if headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+            raise _Problem(404, problems.NOT_FOUND)
+        length = headers.get("Content-Length", "")
+        if not _digits(length) or int(length) > enrol.MAX_BODY:
+            raise _Problem(404, problems.NOT_FOUND)
+        code = enrol.parse_body(rfile.read(int(length)))
+        token = None if code is None else self.enrolment.redeem(code, self.clock())
+        if token is None:
+            raise _Problem(404, problems.NOT_FOUND)
+        cookie = enrol.session_cookie(token, self.config.session_days, self.config.tls)
+        return _Reply(204, None, b"", cookie=cookie)
+
+    def _json(self, doc: dict, schema: str | None, grant) -> _Reply:
         """A 200 body. With a schema, the doc is validated and wall-checked before it is built."""
         if schema is not None:
             contract.validate(doc, schema)
@@ -192,7 +272,7 @@ class _App:
         body = json.dumps(doc, sort_keys=True, separators=(",", ":")).encode("utf-8")
         if len(body) > MAX_RESPONSE:
             raise _Problem(500, problems.INTERNAL)
-        return 200, JSON_TYPE, body
+        return _Reply(200, JSON_TYPE, body)
 
     def _rows(self, grant, clients: list) -> list:
         """Projected item rows for the clients whose effective level allows rows.
@@ -249,14 +329,14 @@ class _App:
             "items": rows[offset:end], "next_cursor": _cursor(end) if end < len(rows) else None,
         }
 
-    def _ingest(self, grant, query: str, headers, rfile) -> tuple:
+    def _ingest(self, grant, query: str, headers, rfile) -> _Reply:
         params = _params(query, frozenset({"client"}))
         if "client" not in params:
             _reject()
         body = _read_body(headers, rfile)
         status, payload = ingest.ingest(self.store, grant, params["client"], body, self.config,
                                         self.clock())
-        return status, (problems.CONTENT_TYPE if payload else None), payload
+        return _Reply(status, problems.CONTENT_TYPE if payload else None, payload)
 
 
 def _etag(body: bytes) -> str:
@@ -282,32 +362,58 @@ def make_handler(config: Config, store, tokens: list, clock) -> type[BaseHTTPReq
         def version_string(self) -> str:
             return "ckapp"
 
+        def _target(self) -> str:
+            """The request target as sent. The stdlib folds a leading "//" into "/", which would
+            serve a path the client did not ask for."""
+            words = getattr(self, "requestline", "").split()
+            return words[1] if len(words) > 1 else ""
+
+        def parse_request(self) -> bool:
+            """Answer a versionless request line (HTTP/0.9) with the constant 400 at once, without
+            waiting for headers a 0.9 client never sends."""
+            words = self.raw_requestline.decode("iso-8859-1").split()
+            if len(words) == 2:
+                self.requestline = " ".join(words)
+                self.command = words[0]
+                self.request_version = "HTTP/0.9"
+                self.close_connection = True
+                self.send_error(400)
+                return False
+            return super().parse_request()
+
         def _handle(self) -> None:
             try:
-                status, ctype, body = app.respond(self.command, self.path, self.headers, self.rfile)
+                reply = app.respond(self.command, self._target(), self.headers, self.rfile)
             except _Problem as stop:
-                status, ctype, body = stop.status, problems.CONTENT_TYPE, stop.body
+                reply = _Reply(stop.status, problems.CONTENT_TYPE, stop.body)
             except Exception:
-                status, ctype, body = 500, problems.CONTENT_TYPE, problems.INTERNAL
-            self._send(status, ctype, body)
+                reply = _Reply(500, problems.CONTENT_TYPE, problems.INTERNAL)
+            self._send(reply)
 
-        def _send(self, status: int, ctype: str | None, body: bytes) -> None:
-            etag = _etag(body) if status == 200 else None
+        def _send(self, reply: _Reply) -> None:
+            if self.request_version == "HTTP/0.9":
+                # The stdlib sends no status line or headers to an HTTP/0.9 client.
+                self.request_version = "HTTP/1.0"
+            etag = _etag(reply.body) if reply.status == 200 else None
             if etag is not None and _matches(etag, self.headers.get("If-None-Match", "")):
-                status, ctype, body = 304, None, b""
-            self.send_response(status)
-            self.send_header("Cache-Control", "no-store")
+                reply = reply._replace(status=304, ctype=None, body=b"")
+            self.send_response(reply.status)
+            self.send_header("Cache-Control", reply.cache)
+            for name, value in SECURITY_HEADERS:
+                self.send_header(name, value)
             if etag is not None:
                 self.send_header("ETag", etag)
-            if ctype is not None:
-                self.send_header("Content-Type", ctype)
-            if status == 401:
+            if reply.ctype is not None:
+                self.send_header("Content-Type", reply.ctype)
+            if reply.cookie is not None:
+                self.send_header("Set-Cookie", reply.cookie)
+            if reply.status == 401:
                 self.send_header("WWW-Authenticate", "Bearer")
-            if status != 304:
-                self.send_header("Content-Length", str(len(body)))
+            if reply.status != 304:
+                self.send_header("Content-Length", str(len(reply.body)))
             self.end_headers()
-            if body and getattr(self, "command", None) != "HEAD":
-                self.wfile.write(body)
+            if reply.body and getattr(self, "command", None) != "HEAD":
+                self.wfile.write(reply.body)
 
         def send_error(self, code, message=None, explain=None) -> None:
             """Replace the stdlib error page, which can quote the request, with a constant body.
@@ -315,16 +421,16 @@ def make_handler(config: Config, store, tokens: list, clock) -> type[BaseHTTPReq
             An unsupported method (501) is the constant 404; any other parse error is the constant 400.
             """
             if code == 501:
-                self._send(404, problems.CONTENT_TYPE, problems.NOT_FOUND)
+                self._send(_Reply(404, problems.CONTENT_TYPE, problems.NOT_FOUND))
             else:
-                self._send(400, problems.CONTENT_TYPE, problems.BAD_REQUEST)
+                self._send(_Reply(400, problems.CONTENT_TYPE, problems.BAD_REQUEST))
 
         def log_request(self, code="-", size="-") -> None:
             """Log only names from the route table; anything else the client sent becomes "-"."""
             method = getattr(self, "command", None)
-            path = (getattr(self, "path", None) or "").partition("?")[0]
+            path = self._target().partition("?")[0]
             self.log_message("%s %s %s", method if method in METHODS else "-",
-                             path if path in _ROUTE_PATHS else "-", code)
+                             path if path in _LOGGED_PATHS else "-", code)
 
         def log_error(self, format, *args) -> None:
             """Silent: stdlib error messages can quote the request line."""

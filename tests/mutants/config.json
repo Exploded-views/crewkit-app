@@ -5,7 +5,8 @@
     "-m",
     "unittest",
     "tests.test_config",
-    "tests.test_api"
+    "tests.test_api",
+    "tests.test_enrol"
   ],
   "mutants": [
     {
@@ -22,6 +23,26 @@
       "name": "codename regex skipped",
       "old": "    if not all(CODENAME.fullmatch(name) for name in clients):",
       "new": "    if False:"
+    },
+    {
+      "name": "session_days upper bound dropped",
+      "old": "if not 1 <= days <= MAX_SESSION_DAYS:",
+      "new": "if days <= 0:"
+    },
+    {
+      "name": "session_days upper bound raised",
+      "old": "MAX_SESSION_DAYS = 365",
+      "new": "MAX_SESSION_DAYS = 366"
+    },
+    {
+      "name": "session_days upper bound lowered",
+      "old": "MAX_SESSION_DAYS = 365",
+      "new": "MAX_SESSION_DAYS = 364"
+    },
+    {
+      "name": "session_days zero allowed",
+      "old": "if not 1 <= days <= MAX_SESSION_DAYS:",
+      "new": "if not 0 <= days <= MAX_SESSION_DAYS:"
     }
   ]
 }
