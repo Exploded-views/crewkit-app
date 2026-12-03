@@ -1,0 +1,27 @@
+http:
+  routers:
+    crewkit-status:
+      rule: "Host(`@@HOSTNAME@@`)"
+      entryPoints:
+        - "@@ENTRYPOINT@@"
+      service: crewkit-status
+      middlewares:
+        - crewkit-status-allow
+        - crewkit-status-headers
+      @@TLS_BLOCK@@
+  middlewares:
+    crewkit-status-allow:
+      ipAllowList:
+        sourceRange:
+          @@ALLOW_CIDRS@@
+    crewkit-status-headers:
+      headers:
+        contentSecurityPolicy: "@@CSP@@"
+        frameDeny: true
+        referrerPolicy: "no-referrer"
+        contentTypeNosniff: true
+  services:
+    crewkit-status:
+      loadBalancer:
+        servers:
+          - url: "@@URL@@"

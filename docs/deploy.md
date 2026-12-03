@@ -1,0 +1,77 @@
+# Deploying crewkit-app
+
+This is the P1.5 deploy path: files only. Nothing here touches a host by itself. The release is a
+tarball built from this repository, checked twice, extracted under one root directory and run as a
+systemd user service behind a reverse proxy. All names, addresses and paths below are placeholders
+(`example.invalid`, documentation addresses, `/srv/crewkit-app`); replace every one for your host.
+
+## 1. Render the unit and the proxy file
+
+Copy `deploy/deploy.example.toml`, edit every value, then render:
+
+    python3 deploy/render.py --config deploy.toml --out rendered
+
+This writes `rendered/crewkit-status-api.service` (a systemd user unit) and
+`rendered/traefik/crewkit-status.yml` (a Traefik file-provider config). Every value is checked
+before any text is made; on a refusal nothing is written and one line is printed (exit 2).
+
+- `install_root`, `state_dir`, `config_path`: plain absolute paths.
+- `bind_host`: a literal IP address that is not a wildcard (never `0.0.0.0` or `::`). `port`: 1024 to 65535.
+- `hostname`: a plain DNS name, no wildcard. `entrypoint`: a lowercase name; a name containing `tunnel` is refused.
+- `allow_cidrs`: the networks the proxy lets in; a default route (`0.0.0.0/0`, `::/0`) is refused.
+- `tls` and, only with `tls`, `cert_resolver`.
+
+The unit runs `python3 -m ckapp --config <config_path>` with a 64 MB memory cap, a 20% CPU quota,
+no new privileges, a private tmp, a read-only home and write access to `state_dir` only. The proxy
+file adds an allow-list for `allow_cidrs` and the same security headers the API sends.
+
+## 2. Build the release
+
+    python3 tools/release.py --version 1.2.3 --out dist
+
+This writes `dist/crewkit-app-1.2.3.tar.gz` and `dist/SHA256SUMS`. The tarball is deterministic:
+the same tree gives the same bytes. CI builds it and runs `sha256sum -c SHA256SUMS` on every change.
+Record the sha256 of the tarball out of band; it is the `--pin` for the install.
+
+## 3. Install: dry run first, then --apply
+
+    deploy/install.sh --tarball dist/crewkit-app-1.2.3.tar.gz --sums dist/SHA256SUMS \
+        --pin <sha256 of the tarball> --root /srv/crewkit-app
+
+Run it as the service user, never as root (it refuses). Without `--apply` it is a dry run: it checks
+the tarball against its `SHA256SUMS` line and against `--pin`, checks that every member is a regular
+file or directory with a safe relative name, prints each step and changes nothing. Repeat the same
+command with `--apply` to do it:
+
+    deploy/install.sh --tarball ... --sums ... --pin ... --root /srv/crewkit-app --apply
+
+It extracts into `<root>/releases/<sha256>/` (an existing directory with different content is
+refused), flips `<root>/current` to it with an atomic rename and keeps the old target as
+`<root>/previous`. It never runs `systemctl` or `sudo` and never writes outside `--root`; it prints
+the `systemctl --user` commands for the host operator.
+
+## 4. Roll back
+
+    deploy/install.sh --rollback --root /srv/crewkit-app            # dry run
+    deploy/install.sh --rollback --root /srv/crewkit-app --apply
+
+This flips `current` back to `previous` (and records the release it left as the new `previous`).
+It is refused when there is no previous release or its directory is gone. Restart the unit after a
+rollback, with the command the script prints.
+
+## What the host operator does
+
+These steps need the host and are not done by any script in this repository:
+
+1. Enable lingering for the service user, so the user service runs without a login.
+2. Place the rendered `traefik/crewkit-status.yml` in the proxy's file-provider directory.
+3. Check the cgroup limits work for user units on that host (`MemoryMax` and `CPUQuota` need the memory and cpu controllers delegated to the user).
+4. Create the token file and the enrolment file with mode 0600, owned by the service user, at the paths named in the server config.
+5. Put the rendered unit in the service user's systemd directory, run `install.sh` (dry run, then `--apply`), then run the printed `systemctl --user` commands.
+6. Enable and start the unit: `systemctl --user enable --now crewkit-status-api.service`.
+
+## Hub-side note
+
+The collector state format changed in P1.3b. On the hub, delete the old collector `cursors.json`
+and every `*.jsonl` file from the collector state directory before the first run of the new
+collector; the new collector reads each outbox again from the start and writes its own files.

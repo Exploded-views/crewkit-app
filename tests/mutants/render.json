@@ -1,0 +1,126 @@
+{
+  "target": "deploy/render.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_render"
+  ],
+  "mutants": [
+    {
+      "name": "port lower bound off by one",
+      "old": "not 1024 <= value <= 65535",
+      "new": "not 1023 <= value <= 65535"
+    },
+    {
+      "name": "port upper bound off by one",
+      "old": "<= value <= 65535",
+      "new": "<= value <= 65536"
+    },
+    {
+      "name": "bind address check removed",
+      "old": "config.check_bind(value)",
+      "new": "pass"
+    },
+    {
+      "name": "bind address type unchecked",
+      "old": "not isinstance(value, str) or \"%\" in value:",
+      "new": "False:"
+    },
+    {
+      "name": "hostname length unchecked",
+      "old": "len(value) > 253",
+      "new": "len(value) > 400"
+    },
+    {
+      "name": "hostname label may be 64 long",
+      "old": "{0,61}",
+      "new": "{0,62}"
+    },
+    {
+      "name": "hostname wildcard allowed",
+      "old": "LABEL = r\"[a-z0-9](?:",
+      "new": "LABEL = r\"[a-z0-9*](?:"
+    },
+    {
+      "name": "tunnel entrypoint allowed",
+      "old": "\n            or \"tunnel\" in value):",
+      "new": "):"
+    },
+    {
+      "name": "uppercase entrypoint allowed",
+      "old": "ENTRYPOINT = re.compile(r\"[a-z0-9][a-z0-9-]*\")",
+      "new": "ENTRYPOINT = re.compile(r\"[A-Za-z0-9][A-Za-z0-9-]*\")"
+    },
+    {
+      "name": "default route allowed",
+      "old": "if any(net.version == bad.version and net.supernet_of(bad) for bad in NO_DEFAULT_ROUTE):",
+      "new": "if False:"
+    },
+    {
+      "name": "network with host bits allowed",
+      "old": "strict=True",
+      "new": "strict=False"
+    },
+    {
+      "name": "empty allow list allowed",
+      "old": "or not value or len(value) > 256",
+      "new": "or len(value) > 256"
+    },
+    {
+      "name": "tls type unchecked",
+      "old": "if not isinstance(tls, bool):",
+      "new": "if False:"
+    },
+    {
+      "name": "resolver allowed without tls",
+      "old": "if not tls or not isinstance(resolver, str)",
+      "new": "if not isinstance(resolver, str)"
+    },
+    {
+      "name": "resolver length unchecked",
+      "old": "RESOLVER = re.compile(r\"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}\")",
+      "new": "RESOLVER = re.compile(r\"[A-Za-z0-9][A-Za-z0-9_.-]{0,500}\")"
+    },
+    {
+      "name": "unknown key allowed",
+      "old": "if set(doc) - set(REQUIRED) - set(OPTIONAL):",
+      "new": "if False:"
+    },
+    {
+      "name": "missing key not refused",
+      "old": "if key not in doc:",
+      "new": "if False:"
+    },
+    {
+      "name": "dot-dot path allowed",
+      "old": "\n            or any(part in (\".\", \"..\") for part in value.split(\"/\"))):",
+      "new": "):"
+    },
+    {
+      "name": "space allowed in a path",
+      "old": "PATH = re.compile(r\"/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*\")",
+      "new": "PATH = re.compile(r\"/[A-Za-z0-9._ -]+(?:/[A-Za-z0-9._ -]+)*\")"
+    },
+    {
+      "name": "own security policy text",
+      "old": "csp = dict(api.SECURITY_HEADERS)[\"Content-Security-Policy\"]",
+      "new": "csp = \"default-src 'self'\""
+    },
+    {
+      "name": "IPv6 url not bracketed",
+      "old": "host = f\"[{host}]\" if ipaddress.ip_address(host).version == 6 else host",
+      "new": "host = host"
+    },
+    {
+      "name": "empty tls block dropped",
+      "old": "tls_block = [\"tls: {}\"]",
+      "new": "tls_block = []"
+    },
+    {
+      "name": "tls block always empty",
+      "old": "if not cfg[\"tls\"]:",
+      "new": "if False:"
+    }
+  ]
+}

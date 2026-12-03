@@ -74,7 +74,7 @@
     },
     {
       "name": "garbage file accepted as a cursor",
-      "old": "if (isinstance(cursor, dict) and isinstance(cursor[\"inode\"], int)",
+      "old": "if (isinstance(cursor, dict) and _count(cursor[\"inode\"]) and _count(cursor[\"offset\"])",
       "new": "if (isinstance(cursor, dict) and True"
     },
     {
@@ -84,13 +84,38 @@
     },
     {
       "name": "garbage file raises instead of restarting",
-      "old": "        except (ValueError, KeyError, TypeError):\n            pass",
+      "old": "        except (OSError, ValueError, KeyError, TypeError):\n            pass",
       "new": "        except KeyError:\n            pass"
     },
     {
       "name": "cursor not saved with the lines",
       "old": "json.dumps({\"cursor\": cursor, \"lines\": lines}, sort_keys=True)",
       "new": "json.dumps({\"cursor\": None, \"lines\": lines}, sort_keys=True)"
+    },
+    {
+      "name": "bool cursor accepted",
+      "old": "return isinstance(value, int) and not isinstance(value, bool) and value >= 0",
+      "new": "return isinstance(value, int) and value >= 0"
+    },
+    {
+      "name": "negative cursor accepted",
+      "old": "return isinstance(value, int) and not isinstance(value, bool) and value >= 0",
+      "new": "return isinstance(value, int) and not isinstance(value, bool)"
+    },
+    {
+      "name": "cursor offset unchecked",
+      "old": " and _count(cursor[\"offset\"])",
+      "new": ""
+    },
+    {
+      "name": "cursor inode unchecked",
+      "old": "_count(cursor[\"inode\"]) and ",
+      "new": ""
+    },
+    {
+      "name": "read error raises instead of restarting",
+      "old": "except (OSError, ValueError, KeyError, TypeError):",
+      "new": "except (ValueError, KeyError, TypeError):"
     }
   ]
 }
