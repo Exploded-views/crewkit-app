@@ -25,6 +25,11 @@ def _inside(path: str, root: str) -> bool:
     return os.path.commonpath([path, root]) == root
 
 
+def _count(value) -> bool:
+    """True for a real int (never a bool) that is not negative."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
 class UnsafePath(ValueError):
     """A state or write path that is under the outbox root, outside the state dir, or a symlinked lines dir."""
 
@@ -63,15 +68,16 @@ class State:
 
     def load_outbox(self, relpath: str) -> tuple[dict | None, list[str]]:
         """The saved (cursor, valid raw lines) of the outbox at relpath; (None, []) when the file
-        is missing or unreadable, which makes the caller read that outbox again from offset 0."""
+        is missing, unreadable (an OSError included) or malformed (a cursor inode or offset that
+        is not a non-negative int, lines that are not a list of str), which makes the caller read
+        that outbox again from offset 0."""
         try:
             saved = json.loads(self._read(self._outbox_file(relpath)))
             cursor, lines = saved["cursor"], saved["lines"]
-            if (isinstance(cursor, dict) and isinstance(cursor["inode"], int)
-                    and isinstance(cursor["offset"], int)
+            if (isinstance(cursor, dict) and _count(cursor["inode"]) and _count(cursor["offset"])
                     and isinstance(lines, list) and all(isinstance(text, str) for text in lines)):
                 return cursor, lines
-        except (ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError):
             pass
         return None, []
 

@@ -1,0 +1,196 @@
+{
+  "target": "deploy/render.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_render"
+  ],
+  "mutants": [
+    {
+      "name": "port lower bound off by one",
+      "old": "not 1024 <= value <= 65535",
+      "new": "not 1023 <= value <= 65535"
+    },
+    {
+      "name": "port upper bound off by one",
+      "old": "<= value <= 65535",
+      "new": "<= value <= 65536"
+    },
+    {
+      "name": "bind address check removed",
+      "old": "config.check_bind(value)",
+      "new": "pass"
+    },
+    {
+      "name": "bind address type unchecked",
+      "old": "not isinstance(value, str) or \"%\" in value:",
+      "new": "False:"
+    },
+    {
+      "name": "hostname length unchecked",
+      "old": "len(value) > 253",
+      "new": "len(value) > 400"
+    },
+    {
+      "name": "hostname label may be 64 long",
+      "old": "{0,61}",
+      "new": "{0,62}"
+    },
+    {
+      "name": "hostname wildcard allowed",
+      "old": "LABEL = r\"[a-z0-9](?:",
+      "new": "LABEL = r\"[a-z0-9*](?:"
+    },
+    {
+      "name": "tunnel entrypoint allowed",
+      "old": "\n            or \"tunnel\" in value):",
+      "new": "):"
+    },
+    {
+      "name": "uppercase entrypoint allowed",
+      "old": "ENTRYPOINT = re.compile(r\"[a-z0-9][a-z0-9-]*\")",
+      "new": "ENTRYPOINT = re.compile(r\"[A-Za-z0-9][A-Za-z0-9-]*\")"
+    },
+    {
+      "name": "default route allowed",
+      "old": "if any(net.version == bad.version and net.supernet_of(bad) for bad in NO_DEFAULT_ROUTE):",
+      "new": "if False:"
+    },
+    {
+      "name": "network with host bits allowed",
+      "old": "strict=True",
+      "new": "strict=False"
+    },
+    {
+      "name": "empty allow list allowed",
+      "old": "or not value or len(value) > 256",
+      "new": "or len(value) > 256"
+    },
+    {
+      "name": "tls type unchecked",
+      "old": "if not isinstance(tls, bool):",
+      "new": "if False:"
+    },
+    {
+      "name": "resolver allowed without tls",
+      "old": "if not tls or not isinstance(resolver, str)",
+      "new": "if not isinstance(resolver, str)"
+    },
+    {
+      "name": "resolver length unchecked",
+      "old": "RESOLVER = re.compile(r\"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}\")",
+      "new": "RESOLVER = re.compile(r\"[A-Za-z0-9][A-Za-z0-9_.-]{0,500}\")"
+    },
+    {
+      "name": "unknown key allowed",
+      "old": "if set(doc) - set(REQUIRED) - set(OPTIONAL):",
+      "new": "if False:"
+    },
+    {
+      "name": "missing key not refused",
+      "old": "if key not in doc:",
+      "new": "if False:"
+    },
+    {
+      "name": "dot-dot path allowed",
+      "old": "\n            or any(part in (\".\", \"..\") for part in value.split(\"/\"))):",
+      "new": "):"
+    },
+    {
+      "name": "space allowed in a path",
+      "old": "PATH = re.compile(r\"/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*\")",
+      "new": "PATH = re.compile(r\"/[A-Za-z0-9._ -]+(?:/[A-Za-z0-9._ -]+)*\")"
+    },
+    {
+      "name": "own security policy text",
+      "old": "csp = dict(api.SECURITY_HEADERS)[\"Content-Security-Policy\"]",
+      "new": "csp = \"default-src 'self'\""
+    },
+    {
+      "name": "IPv6 url not bracketed",
+      "old": "host = f\"[{host}]\" if ipaddress.ip_address(host).version == 6 else host",
+      "new": "host = host"
+    },
+    {
+      "name": "empty tls block dropped",
+      "old": "tls_block = [\"tls: {}\"]",
+      "new": "tls_block = []"
+    },
+    {
+      "name": "tls block always empty",
+      "old": "if not cfg[\"tls\"]:",
+      "new": "if False:"
+    },
+    {
+      "name": "mapped IPv4 range allowed",
+      "old": "if net.version == 6 and net.overlaps(MAPPED):",
+      "new": "if False:"
+    },
+    {
+      "name": "public network allowed",
+      "old": "if not (net.is_private or",
+      "new": "if False and (net.is_private or"
+    },
+    {
+      "name": "shared range refused",
+      "old": "if not (net.is_private or (net.version == 4 and net.subnet_of(SHARED_CGNAT))):",
+      "new": "if not net.is_private:"
+    },
+    {
+      "name": "overbroad network allowed",
+      "old": "if net.prefixlen < MIN_PREFIX[net.version]:",
+      "new": "if False:"
+    },
+    {
+      "name": "IPv6 breadth limit too wide",
+      "old": "6: 32}",
+      "new": "6: 31}"
+    },
+    {
+      "name": "IPv6 breadth limit too narrow",
+      "old": "6: 32}",
+      "new": "6: 33}"
+    },
+    {
+      "name": "server state path outside state_dir allowed",
+      "old": "and value.startswith(state_dir + \"/\"))",
+      "new": "and value.startswith(\"/\"))"
+    },
+    {
+      "name": "server state path prefix without slash",
+      "old": "value.startswith(state_dir + \"/\")",
+      "new": "value.startswith(state_dir)"
+    },
+    {
+      "name": "server state path dot parts allowed",
+      "old": "not any(part in (\".\", \"..\", \"\") for part in value[1:].split(\"/\"))",
+      "new": "True"
+    },
+    {
+      "name": "server state path unchecked",
+      "old": "if not _state_path(value, cfg[\"state_dir\"]):",
+      "new": "if False:"
+    },
+    {
+      "name": "server web_dir unchecked",
+      "old": "if server.web_dir != cfg[\"install_root\"] + \"/current/web\":",
+      "new": "if False:"
+    },
+    {
+      "name": "server bind host unchecked",
+      "old": "if not _same_host(server.bind_host, cfg[\"bind_host\"]):",
+      "new": "if False:"
+    },
+    {
+      "name": "server port unchecked",
+      "old": "if server.bind_port != cfg[\"port\"]:",
+      "new": "if False:"
+    },
+    {
+      "name": "server config ignored",
+      "old": "    if server_config is not None:\n        check_server_config(cfg, server_config)\n",
+      "new": ""
+    }
+  ]
+}

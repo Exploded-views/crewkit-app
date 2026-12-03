@@ -1,0 +1,126 @@
+{
+  "target": "tools/release.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_release.ContentTests",
+    "tests.test_release.DeterminismTests",
+    "tests.test_release.TrackedOnlyTests",
+    "tests.test_release.OutputTests",
+    "tests.test_release.CliTests",
+    "tests.test_release.EndToEndTests"
+  ],
+  "mutants": [
+    {
+      "name": "gzip header carries a time",
+      "old": "compresslevel=9, mtime=0",
+      "new": "compresslevel=9, mtime=1"
+    },
+    {
+      "name": "gzip header carries a name",
+      "old": "filename=\"\", mode=\"wb\"",
+      "new": "filename=\"x.tar\", mode=\"wb\""
+    },
+    {
+      "name": "member mtime not zero",
+      "old": "info.mtime = info.uid = info.gid = 0",
+      "new": "info.mtime = 1\n    info.uid = info.gid = 0"
+    },
+    {
+      "name": "member owner not zero",
+      "old": "info.mtime = info.uid = info.gid = 0",
+      "new": "info.mtime = 0\n    info.uid = info.gid = 1"
+    },
+    {
+      "name": "member names carry an owner name",
+      "old": "info.uname = info.gname = \"\"",
+      "new": "info.uname = info.gname = \"root\""
+    },
+    {
+      "name": "names not sorted",
+      "old": "for name in sorted(entries):",
+      "new": "for name in entries:"
+    },
+    {
+      "name": "directory mode 0775",
+      "old": "tarfile.DIRTYPE, 0o755",
+      "new": "tarfile.DIRTYPE, 0o775"
+    },
+    {
+      "name": "install.sh not executable",
+      "old": "mode = 0o755 if name in EXECUTABLE else 0o644",
+      "new": "mode = 0o644"
+    },
+    {
+      "name": "file mode 0664",
+      "old": "else 0o644",
+      "new": "else 0o664"
+    },
+    {
+      "name": "web tests shipped",
+      "old": "return not any(name == skip or name.startswith(skip + \"/\") for skip in SKIP_PATHS)",
+      "new": "return True"
+    },
+    {
+      "name": "schemas not shipped",
+      "old": "TREES = (\"server/ckapp\", \"web\", \"schemas\", \"deploy\")",
+      "new": "TREES = (\"server/ckapp\", \"web\", \"deploy\")"
+    },
+    {
+      "name": "all of server shipped",
+      "old": "TREES = (\"server/ckapp\",",
+      "new": "TREES = (\"server\","
+    },
+    {
+      "name": "license not shipped",
+      "old": "FILES = (\"LICENSE\", \"status.example.toml\")",
+      "new": "FILES = (\"status.example.toml\",)"
+    },
+    {
+      "name": "version only matched at the start",
+      "old": "VERSION.fullmatch(version) is None",
+      "new": "VERSION.match(version) is None"
+    },
+    {
+      "name": "sums line with one space",
+      "old": "hexdigest()}  {name}",
+      "new": "hexdigest()} {name}"
+    },
+    {
+      "name": "tarball named tgz",
+      "old": ".tar.gz\"\n    out = Path(out_dir)",
+      "new": ".tgz\"\n    out = Path(out_dir)"
+    },
+    {
+      "name": "sums of nothing",
+      "old": "hashlib.sha256(packed.getvalue())",
+      "new": "hashlib.sha256(b\"\")"
+    },
+    {
+      "name": "refusal not caught",
+      "old": "except ValueError as err:",
+      "new": "except KeyError as err:"
+    },
+    {
+      "name": "untracked files shipped",
+      "old": "if _shipped(name)]",
+      "new": "if True]"
+    },
+    {
+      "name": "untracked files read from disk",
+      "old": "        return found\n    except (UnicodeError, ValueError):",
+      "new": "        return {str(p.relative_to(repo)): \"100644\" for p in repo.rglob(\"*\") if p.is_file() and \".git\" not in p.parts}\n    except (UnicodeError, ValueError):"
+    },
+    {
+      "name": "working-tree bytes shipped",
+      "old": "    res = _git(repo, \"show\", f\"HEAD:{name}\")\n    return res",
+      "new": "    return (repo / name).read_bytes()"
+    },
+    {
+      "name": "allow-listed trees unchecked",
+      "old": "if not any(name.startswith(tree + \"/\") for tree in TREES):",
+      "new": "if False:"
+    }
+  ]
+}

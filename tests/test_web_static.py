@@ -297,6 +297,18 @@ class WebSourceTests(unittest.TestCase):
         self.assertRegex(self.app, r"shouldClearHash\s*\(\s*location\.hash\s*\)")
         self.assertIn("history.replaceState", self.app)
 
+    def test_start_clears_the_hash_before_it_posts_the_enrol_code(self):
+        """P1.5 nit F2: the code leaves the address bar before the enrol request is sent."""
+        start = re.search(r"(?:async\s+)?function\s+start\s*\(", self.app)
+        self.assertIsNotNone(start, "app.js has no start()")
+        body = self.app[start.end():]
+        clear = body.find("history.replaceState")
+        post = re.search(r"\benrol\s*\(", body)
+        self.assertGreaterEqual(clear, 0, "start() never calls history.replaceState")
+        self.assertIsNotNone(post, "start() never calls enrol(...)")
+        self.assertLess(clear, post.start())
+        self.assertRegex(body[:clear], r"shouldClearHash\s*\(")
+
     def test_app_js_has_the_positive_empty_stale_and_refusal_text(self):
         self.assertIn("Nothing needs you", self.app)
         self.assertIn("cached, ", self.app)

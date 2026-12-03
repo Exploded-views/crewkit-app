@@ -35,7 +35,7 @@ Query keys are `client`, `kind`, `limit` and `cursor`; any other key, a repeated
 
 ### Web view and enrolment
 
-The server also serves the web view from `web_dir`, by a fixed allow-list and without credentials: `GET /` and `GET /enrol` give `index.html`; `GET /app.js`, `/app.css` and `/view.mjs` give those files. Any other path, and any method but GET, is the constant 404. A request line with no version (HTTP/0.9) is the constant 400, with a status line and the security headers. The path is never joined from the request. Static answers carry `Cache-Control: no-cache` and an `ETag`.
+The server also serves the web view from `web_dir`, by a fixed allow-list and without credentials: `GET /` and `GET /enrol` give `index.html`; `GET /app.js`, `/app.css` and `/view.mjs` give those files. Any other path, and any method but GET, is the constant 404. Any request line the server cannot parse, including a line with no version (HTTP/0.9), is the constant 400, with a status line and the security headers. The path is never joined from the request. Static answers carry `Cache-Control: no-cache` and an `ETag`.
 
 **Security headers.** Every response, API or static, success or error, carries:
 
@@ -56,7 +56,7 @@ The server also serves the web view from `web_dir`, by a fixed allow-list and wi
 | 200 | JSON body, with `ETag` and `Cache-Control: no-store`; or a static file |
 | 204 | feed stored; or enrolment accepted, with the session cookie |
 | 304 | `If-None-Match` matched the `ETag`; empty body |
-| 400 | malformed JSON, query or cursor |
+| 400 | malformed JSON, query or cursor; or a request line that cannot be parsed (HTTP/0.9 included) |
 | 401 | missing, bad or expired token or session; never says which |
 | 404 | unknown route, unknown method, unknown client, or a client outside the grant; always the same bytes |
 | 409 | ingest `seq` not newer than the stored one |

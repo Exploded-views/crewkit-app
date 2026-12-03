@@ -132,10 +132,10 @@ async function enrol(code) {
 
 async function start() {
   const code = enrolCode(location);
-  const clear = shouldClearHash(location.hash);
+  // The code leaves the address bar before the request is sent.
+  if (shouldClearHash(location.hash)) history.replaceState(null, "", "/");
   let enrolled = true;
   if (code !== null) enrolled = await enrol(code);
-  if (clear) history.replaceState(null, "", "/");
   if (!enrolled) {
     show(el("p", "Enrolment failed. Ask for a new link."));
     return;

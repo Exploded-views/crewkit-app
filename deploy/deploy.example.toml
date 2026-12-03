@@ -1,0 +1,11 @@
+# Deploy settings for deploy/render.py. Placeholders only: replace every value for your host.
+install_root = "/srv/crewkit-app"
+state_dir = "/var/lib/crewkit-app"
+config_path = "/srv/crewkit-app/status.toml"
+bind_host = "192.0.2.10"
+port = 8731
+hostname = "status.example.invalid"
+entrypoint = "web-internal"
+allow_cidrs = ["198.51.100.0/24"]
+tls = true
+cert_resolver = "example-resolver"

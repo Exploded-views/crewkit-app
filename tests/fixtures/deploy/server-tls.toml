@@ -1,0 +1,15 @@
+# Server config that fits tests/fixtures/deploy/tls.service and the TLS settings in test_render.py.
+bind_host = "192.0.2.10"
+port = 8731
+db_path = "/var/lib/ckapp/status.sqlite"
+tokens_path = "/var/lib/ckapp/tokens.json"
+enrol_path = "/var/lib/ckapp/enrol.json"
+web_dir = "/srv/ckapp/current/web"
+tls = true
+
+[clients]
+ev = "open"
+client-a = "counts"
+
+[intervals]
+outbox = 900

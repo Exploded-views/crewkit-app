@@ -212,6 +212,11 @@
       "name": "enrol file world access allowed",
       "old": "status.st_mode & 0o077:",
       "new": "status.st_mode & 0o070:"
+    },
+    {
+      "name": "enrol file open may block on a FIFO",
+      "old": "os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK",
+      "new": "os.O_RDONLY | os.O_NOFOLLOW"
     }
   ]
 }

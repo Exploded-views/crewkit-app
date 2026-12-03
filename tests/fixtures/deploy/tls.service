@@ -1,0 +1,23 @@
+[Unit]
+Description=crewkit-app status API
+
+[Service]
+Type=simple
+WorkingDirectory=/srv/ckapp/current
+Environment=PYTHONPATH=/srv/ckapp/current/server
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -m ckapp --config /srv/ckapp/status.toml
+Restart=on-failure
+RestartSec=5
+MemoryMax=64M
+CPUQuota=20%
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/ckapp
+UMask=0077
+
+[Install]
+WantedBy=default.target

@@ -47,10 +47,11 @@ def load_enrol_file(path: str) -> EnrolFile:
 
     Refused: not a JSON object, a key outside ENROL_KEYS or missing, a grants key outside
     ENROL_GRANT_KEYS (so any "ingest" key), code_sha256 not 64 lowercase hex, bad types, a
-    containment outside auth.CONTAINMENTS, expires_at not strict UTC text. The file is opened with O_NOFOLLOW (a symlink is an OSError); it must be a regular file with no
+    containment outside auth.CONTAINMENTS, expires_at not strict UTC text. The file is opened with O_NOFOLLOW (a symlink is an OSError) and O_NONBLOCK (a FIFO
+    never blocks the open; it is not a regular file, so ValueError); it must be a regular file with no
     group or world access (mode & 0o077 == 0), else ValueError. OSError is not caught.
     """
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, encoding="utf-8") as handle:
         status = os.fstat(handle.fileno())
         if not stat.S_ISREG(status.st_mode) or status.st_mode & 0o077:

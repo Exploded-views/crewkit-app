@@ -1,0 +1,41 @@
+{
+  "target": "server/ckapp/__main__.py",
+  "suite": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_main"
+  ],
+  "mutants": [
+    {
+      "name": "no value after --config",
+      "old": "if len(args) != 2 or args[0] != \"--config\":",
+      "new": "if len(args) < 1 or args[0] != \"--config\":"
+    },
+    {
+      "name": "exit status 1",
+      "old": "    return 2\n",
+      "new": "    return 1\n"
+    },
+    {
+      "name": "error on stdout",
+      "old": "print(\"ckapp: \" + message, file=sys.stderr)",
+      "new": "print(\"ckapp: \" + message)"
+    },
+    {
+      "name": "serve not called",
+      "old": "api.serve(cfg)",
+      "new": "pass"
+    },
+    {
+      "name": "config error not caught",
+      "old": "        config.check_bind(cfg.bind_host)\n    except ValueError as err:",
+      "new": "        config.check_bind(cfg.bind_host)\n    except KeyError as err:"
+    },
+    {
+      "name": "unreadable file raises",
+      "old": "    except OSError:\n        return _fail(\"cannot read the config file\")",
+      "new": "    except OSError:\n        raise"
+    }
+  ]
+}
