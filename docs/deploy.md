@@ -1,9 +1,10 @@
 # Deploying crewkit-app
 
-This is the P1.5 deploy path: files only. Nothing here touches a host by itself. The release is a
+This is the deploy path: files only. Nothing here touches a host by itself. The release is a
 tarball built from this repository, checked twice, extracted under one root directory and run as a
-systemd user service behind a reverse proxy. All names, addresses and paths below are placeholders
-(`example.invalid`, documentation addresses, `/srv/crewkit-app`); replace every one for your host.
+systemd user service behind a reverse proxy, so the server side is Linux only. All names,
+addresses and paths below are placeholders (`example.invalid`, documentation addresses,
+`/srv/crewkit-app`); replace every one for your host.
 
 ## 1. Render the unit and the proxy file
 
@@ -83,8 +84,31 @@ These steps need the host and are not done by any script in this repository:
 5. Put the rendered unit in the service user's systemd directory, run `install.sh` (dry run, then `--apply`), then run the printed `systemctl --user` commands.
 6. Enable and start the unit: `systemctl --user enable --now crewkit-status-api.service`.
 
+## Run the collector
+
+The collector reads each crew's outbox files, folds them, fetches GitHub and posts one feed per
+client to the API's ingest route. Copy `portfolio.example.toml` to a private file and edit every
+value (the codenames and paths in it are placeholders), then run it from the `server/` directory
+of a checkout, giving the file's path:
+
+    python3 -m ckapp.collect.run --portfolio /path/to/portfolio.toml --dry-run
+    python3 -m ckapp.collect.run --portfolio /path/to/portfolio.toml
+
+`--dry-run` reads and folds but writes nothing and posts nothing; it prints one JSON object with
+the item and open counts for each client. A real run keeps its cursors and caches in the directory set by
+`dir` under `[state]` in the portfolio file, and exits 0 when every post was stored (204) or
+stale (409), else 1.
+
+To run it on a schedule, `collectors/launchd/status-collect.plist.example` is a macOS launchd
+agent that runs the same command every 15 minutes (`StartInterval` 900); fill in its
+`__PYTHON__` (the example asks for Python 3.12 or later), `__PORTFOLIO__`, `__REPO__` and
+`__STATE__` placeholders. No Linux example is
+shipped: a systemd timer or a cron entry that runs the same command from `server/` does the same
+job.
+
 ## Hub-side note
 
-The collector state format changed in P1.3b. On the hub, delete the old collector `cursors.json`
-and every `*.jsonl` file from the collector state directory before the first run of the new
-collector; the new collector reads each outbox again from the start and writes its own files.
+The collector state format changed after the collector's first version. On the hub, delete the
+old collector `cursors.json` and every `*.jsonl` file from the collector state directory before
+the first run of the new collector; the new collector reads each outbox again from the start and
+writes its own files.
